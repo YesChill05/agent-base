@@ -18,6 +18,16 @@ uv run --env-file .env agentbase --config configs/agent.yaml
 
 已导出环境变量时可直接执行 `uv run agentbase --config configs/agent.yaml`。输入 `/exit` 退出。CLI 不需要数据库。服务端在 `configs/agent.yaml` 选择模型。使用 DeepSeek 时将 provider、name、api_key_env 分别改为 deepseek、可用的模型名和 DEEPSEEK_API_KEY，并在本机设置该变量。切勿将密钥写入 YAML 或提交 .env。
 
+`provider: openai` 可通过可选的 `base_url` 指向 OpenRouter、vLLM、Ollama 等 OpenAI 兼容端点。地址需写到服务商的 `/v1` 兼容前缀，按原样使用。`api_key_env` 仍必填且变量不能为空：OpenRouter 的密钥放在该环境变量中，vLLM 和 Ollama 填任意非空占位值。其他供应商设置 `base_url` 会失败。
+
+```yaml
+model:
+  provider: openai
+  name: <服务商的模型名>
+  api_key_env: <环境变量名>
+  base_url: <服务商 /v1 兼容地址>
+```
+
 ## 启动网页
 
 启动 PostgreSQL 并确保当前用户有建库权限。默认 DATABASE_URL 为 postgresql:///agent_base。使用其他连接地址时，将 psql 命令和 .env 同步修改。

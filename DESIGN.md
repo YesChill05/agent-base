@@ -33,7 +33,7 @@ flowchart LR
 
 ## 2. 装配与扩展
 
-- `configs/agent.yaml` 是服务端配置。模型字段为 `provider`、`name`、`api_key_env`。最后一项只填写环境变量名。当前支持 OpenAI 和 DeepSeek。
+- `configs/agent.yaml` 是服务端配置。模型字段为 `provider`、`name`、`api_key_env`，以及可选的 `base_url`。`api_key_env` 只填写环境变量名。当前支持 OpenAI 和 DeepSeek。`base_url` 仅 `provider: openai` 生效，省略时使用官方默认地址，可指向 OpenAI 兼容端点。它必须以 `http://` 或 `https://` 开头并原样透传，不自动补全或改写。其他供应商设置它会配置失败。
 - 同步入口为 `create_agent`。事件循环内需要注册插件时使用 `await create_agent_async(...)`。调用方提供的模型、状态、工具与中间件应保留。
 - 配置使用安全 YAML 解析。只加载受信目录 `plugins/<name>/plugin.py` 中启用的插件。禁用项跳过导入。设置模型拒绝未知字段，错误信息指明插件和字段，隐藏输入值。
 - 完成名称、配置和工具冲突检查后再注册。中间件按原有顺序在前、YAML 顺序在后排列。隔离各 Agent 的可变工具注册表。时区和日志路径等配置不可出现在模型可传参数中。

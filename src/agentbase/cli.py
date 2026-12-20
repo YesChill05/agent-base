@@ -24,15 +24,21 @@ def user_message(text):
 
 
 async def assemble(config, state=None, model=None):
+    settings = config.model
+    if settings.base_url is not None and settings.provider != "openai":
+        raise ConfigurationError("model.base_url 仅支持 provider 为 openai")
     if model is None:
-        settings = config.model
         if settings.provider not in PROVIDERS:
             raise ConfigurationError("不支持的供应商，请检查 model.provider")
         key = os.getenv(settings.api_key_env)
         if not key:
             raise ConfigurationError(f"缺少环境变量 {settings.api_key_env}")
         credential, provider = PROVIDERS[settings.provider]
-        model = provider(credential=credential(api_key=key), model=settings.name)
+        options = {"base_url": settings.base_url} if settings.provider == "openai" else {}
+        try:
+            model = provider(credential=credential(api_key=key, **options), model=settings.name)
+        except Exception:
+            raise ConfigurationError("模型客户端初始化失败，请检查 model 配置") from None
     return await create_agent_async(**config.agent.model_dump(), model=model,
                                     state=state, plugins=config.plugins)
 
