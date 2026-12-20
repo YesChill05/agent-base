@@ -3,8 +3,13 @@ agent:
   system_prompt: 你是客服助手。
 model:
   provider: openai
-  name: gpt-4o-mini
-  api_key_env: OPENAI_API_KEY
+  name: deepseek-v4.1-flash
+  api_key_env: OPENCODE_GO_API_KEY
+  base_url: https://opencode.ai/zen/go/v1
+  client_kwargs:
+    default_headers:
+      x-opencode-session: agent-base
+      User-Agent: agent-base/0.1
 plugins:
   - name: audit_log
     settings:

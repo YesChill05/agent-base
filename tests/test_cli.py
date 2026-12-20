@@ -50,12 +50,23 @@ def write_config(directory, **model):
 
 class CLI(unittest.IsolatedAsyncioTestCase):
     def test_missing(self):
-        env = dict(os.environ, OPENAI_API_KEY="", OTHER_SECRET="not-for-output")
+        env = dict(os.environ, OPENCODE_GO_API_KEY="", OTHER_SECRET="not-for-output")
         result = subprocess.run([sys.executable, "-c", "from agentbase.cli import main;main()"],
                                 env=env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 2)
-        self.assertIn("OPENAI_API_KEY", result.stderr)
-        self.assertNotIn(env["OTHER_SECRET"], result.stdout + result.stderr)
+        self.assertIn("缺少环境变量 OPENCODE_GO_API_KEY", result.stderr)
+        output = result.stdout + result.stderr
+        for value in (env["OTHER_SECRET"], "opencode.ai", "deepseek-v4.1-flash", "x-opencode-session",
+                      "agent-base/0.1"):
+            self.assertNotIn(value, output)
+
+    def test_default_config(self):
+        model = load_config("configs/agent.yaml").model
+        self.assertEqual((model.provider, model.name, model.api_key_env, model.base_url),
+                         ("openai", "deepseek-v4.1-flash", "OPENCODE_GO_API_KEY",
+                          "https://opencode.ai/zen/go/v1"))
+        self.assertEqual(model.client_kwargs, {"default_headers": {
+            "x-opencode-session": "agent-base", "User-Agent": "agent-base/0.1"}})
 
     async def test_offline(self):
         agent = await assemble(load_config("configs/agent.yaml"), model=DeterministicModel())
@@ -258,6 +269,97 @@ class Providers(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertIn(expected, result.stderr)
                 for value in (URL, HOST, "dummy", "ftp://x"):
+                    self.assertNotIn(value, output)
+
+    async def test_client_kwargs_passthrough(self):
+        options = {"timeout": 3, "custom": {"nested": ["x", 1]}}
+        for provider in TABLE:
+            for expected in (options, None):
+                received = []
+
+                def record(**kwargs):
+                    received.append(kwargs)
+                    return DeterministicModel()
+
+                with self.subTest(provider=provider, client_kwargs=expected):
+                    extra = {} if expected is None else {"client_kwargs": options}
+                    with mock.patch.dict(PROVIDERS, {provider: (PROVIDERS[provider][0], record)}):
+                        await assemble(self.config(provider, **extra))
+                    self.assertEqual(len(received), 1)
+                    self.assertIn("client_kwargs", received[0])
+                    self.assertEqual(received[0]["client_kwargs"], expected)
+                    self.assertEqual(received[0]["model"], "dummy-model")
+
+    def test_client_kwargs_load(self):
+        model = load_config(write_config(self.directory)).model
+        self.assertIsNone(model.client_kwargs)
+        for value in ({}, {"a": None}, {"a": {"b": [1, {"api_key": "nested"}]}}):
+            with self.subTest(value=value):
+                model = load_config(write_config(self.directory, client_kwargs=value)).model
+                self.assertEqual(model.client_kwargs, value)
+
+    def test_client_kwargs_invalid(self):
+        path = Path(self.directory) / "bad.yaml"
+        head = "agent: {name: support, system_prompt: x}\nmodel: {provider: openai, client_kwargs: "
+        for value in ("[1, 2]", "x", "1", "true", "null", "{1: secret-value}", "{'': secret-value}",
+                      "{null: secret-value}"):
+            with self.subTest(value=value):
+                path.write_text(head + value + "}\n", encoding="utf-8")
+                with self.assertRaises(ValueError) as caught:
+                    load_config(path)
+                self.assertEqual(str(caught.exception),
+                                 "Invalid configuration fields model.client_kwargs")
+
+    async def test_client_kwargs_reserved(self):
+        for key in ("api_key", "base_url", "host", "organization"):
+            for value in ("x", "", None, "http://127.0.0.1:1"):
+                for injected in (None, DeterministicModel()):
+                    with self.subTest(key=key, value=value, injected=injected is not None):
+                        config = self.config(client_kwargs={"timeout": 3, key: value})
+                        message = await self.rejected(config, injected)
+                        self.assertIn("client_kwargs", message)
+                        self.assertIn(key, message)
+                        self.assertNotIn("http://127.0.0.1:1", message)
+        config = self.config(client_kwargs={"host": "x", "api_key": "y"})
+        self.assertEqual(await self.rejected(config), "model.client_kwargs 不得包含保留键 api_key、host")
+
+    async def test_client_kwargs_nested_reserved_allowed(self):
+        client_kwargs = {"default_headers": {"api_key": "x", "host": "y"}, "timeout": 3}
+        model = await self.model(client_kwargs=client_kwargs)
+        self.assertEqual(type(model).__name__, "OpenAIChatModel")
+
+    async def test_client_kwargs_applicability_first(self):
+        config = self.config("gemini", base_url=URL, client_kwargs={"api_key": "x"})
+        self.assertIn("base_url", await self.rejected(config))
+
+    async def test_client_kwargs_openai_headers(self):
+        headers = {"x-opencode-session": "agent-base", "User-Agent": "agent-base/0.1"}
+        model = await self.model(client_kwargs={"default_headers": headers})
+        for name, value in headers.items():
+            self.assertEqual(model.client.default_headers[name], value)
+
+    async def test_client_kwargs_rejected_by_sdk(self):
+        config = self.config(client_kwargs={"unknown_param": "secret-value"})
+        message = await self.rejected(config)
+        self.assertEqual(message, "模型客户端初始化失败，请检查 model 配置")
+        self.assertNotIn("unknown_param", message)
+        self.assertNotIn("secret-value", message)
+
+    def test_cli_client_kwargs(self):
+        cases = ((dict(client_kwargs={"api_key": "x"}), "api_key"),
+                 (dict(client_kwargs={"base_url": "http://127.0.0.1:1"}), "base_url"),
+                 (dict(client_kwargs={"host": "x"}), "host"),
+                 (dict(client_kwargs={"organization": "x"}), "organization"),
+                 (dict(client_kwargs={"unknown_param": "secret-value"}), "模型客户端初始化失败"))
+        for model, expected in cases:
+            with self.subTest(model=model):
+                result = self.run_cli(**model)
+                output = result.stdout + result.stderr
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(expected, result.stderr)
+                if expected != "模型客户端初始化失败":
+                    self.assertIn("client_kwargs", result.stderr)
+                for value in ("http://127.0.0.1:1", "secret-value", "unknown_param", "dummy", '"x"'):
                     self.assertNotIn(value, output)
 
     def test_cli_default_key_missing(self):

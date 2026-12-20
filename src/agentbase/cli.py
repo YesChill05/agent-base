@@ -45,6 +45,7 @@ KEY_ENVS = {
     "xai": "XAI_API_KEY",
 }
 NO_BASE_URL = {"gemini", "xai", "ollama"}
+RESERVED_CLIENT_KWARGS = ("api_key", "base_url", "host", "organization")
 
 
 class ConfigurationError(ValueError):
@@ -63,6 +64,9 @@ def check_fields(settings):
             raise ConfigurationError("model.base_url 必须以 http:// 或 https:// 开头")
     if settings.host is not None and settings.provider != "ollama":
         raise ConfigurationError("model.host 仅支持 provider 为 ollama")
+    reserved = [key for key in RESERVED_CLIENT_KWARGS if key in (settings.client_kwargs or {})]
+    if reserved:
+        raise ConfigurationError("model.client_kwargs 不得包含保留键 " + "、".join(reserved))
 
 
 def credential_options(settings):
@@ -89,7 +93,8 @@ async def assemble(config, state=None, model=None):
         options = credential_options(settings)
         credential, provider = PROVIDERS[settings.provider]
         try:
-            model = provider(credential=credential(**options), model=settings.name)
+            model = provider(credential=credential(**options), model=settings.name,
+                             client_kwargs=settings.client_kwargs)
         except Exception:
             raise ConfigurationError("模型客户端初始化失败，请检查 model 配置") from None
     return await create_agent_async(**config.agent.model_dump(), model=model,

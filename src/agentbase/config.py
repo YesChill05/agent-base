@@ -20,12 +20,22 @@ class ModelConfig(Settings):
     api_key_env: str | None = Field(default=None, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
     base_url: str | None = None
     host: str | None = None
+    client_kwargs: dict[str, Any] | None = None
 
     @field_validator("base_url")
     @classmethod
     def check_base_url(cls, value):
         if value is None:
             raise ValueError("base_url must be a string")
+        return value
+
+    @field_validator("client_kwargs", mode="before")
+    @classmethod
+    def check_client_kwargs(cls, value):
+        if not isinstance(value, dict):
+            raise ValueError("client_kwargs must be a mapping")
+        if not all(isinstance(key, str) and key for key in value):
+            raise ValueError("client_kwargs keys must be non-empty strings")
         return value
 
 
