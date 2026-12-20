@@ -85,3 +85,47 @@ it("中文输入、流式 Markdown、停止、重试和恢复历史", async () =
   fireEvent.click(screen.getByText("手册"));
   expect((await screen.findByText("历史回复")).tagName).toBe("STRONG");
 });
+
+it("历史遗留 pending 回复点击停止后显示已停止并可重试", async () => {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, options?: RequestInit) => {
+      calls.push(`${options?.method || "GET"} ${path}`);
+      if (path === "/api/agent") return Response.json({ name: "support" });
+      if (path === "/api/sessions")
+        return Response.json([
+          { id: "s1", title: "遗留", updated_at: new Date().toISOString() },
+        ]);
+      if (path === "/api/sessions/s1/messages")
+        return Response.json([
+          {
+            id: "u1",
+            request_id: "r1",
+            role: "user",
+            content: "问题",
+            status: "done",
+          },
+          {
+            id: "r1-reply",
+            request_id: "r1",
+            role: "assistant",
+            content: "",
+            status: "pending",
+          },
+        ]);
+      if (path.includes("/interrupt"))
+        return Response.json({ interrupted: true });
+      throw new Error(`unexpected ${path}`);
+    }),
+  );
+  localStorage.setItem("agent-session", "s1");
+  render(<Chat />);
+  fireEvent.click(await screen.findByLabelText("停止回复"));
+  await new Promise((r) => setTimeout(r, 100));
+  expect(calls).toContain("POST /api/sessions/s1/interrupt?request_id=r1");
+  expect(await screen.findByText("已停止")).toBeTruthy();
+  expect(screen.getByText("重试")).toBeTruthy();
+  expect(screen.queryByText("正在回复")).toBeNull();
+  expect(screen.queryByLabelText("停止回复")).toBeNull();
+});
