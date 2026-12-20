@@ -3,15 +3,15 @@ import subprocess
 import sys
 import unittest
 
-from myagent.cli import assemble, user_message
-from myagent.config import load_config
+from agentbase.cli import assemble, user_message
+from agentbase.config import load_config
 from tests.models import DeterministicModel
 
 
 class CLI(unittest.IsolatedAsyncioTestCase):
     def test_missing(self):
         env = dict(os.environ, OPENAI_API_KEY="", OTHER_SECRET="not-for-output")
-        result = subprocess.run([sys.executable, "-c", "from myagent.cli import main;main()"],
+        result = subprocess.run([sys.executable, "-c", "from agentbase.cli import main;main()"],
                                 env=env, text=True, capture_output=True)
         self.assertEqual(result.returncode, 2)
         self.assertIn("OPENAI_API_KEY", result.stderr)

@@ -8,7 +8,7 @@ from uuid import uuid4
 from agentscope.message import Msg, ToolCallBlock
 from agentscope.state import AgentState
 
-from myagent.storage import Conflict, Storage
+from agentbase.storage import Conflict, Storage
 
 
 class State(unittest.TestCase):

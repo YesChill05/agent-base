@@ -8,7 +8,7 @@ dependencies = ["agentscope==2.0.13","pyyaml","pydantic>=2","fastapi","uvicorn",
 rag = ["agentscope[vdb-qdrant]==2.0.13"]
 
 [project.scripts]
-myagent = "myagent.cli:main"
+agentbase = "agentbase.cli:main"
 
 [tool.pytest.ini_options]
 pythonpath = ["src","."]
@@ -18,4 +18,4 @@ requires = ["uv_build>=0.14,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "myagent"
+module-name = "agentbase"

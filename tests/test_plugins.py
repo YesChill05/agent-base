@@ -7,9 +7,9 @@ from unittest.mock import patch
 from agentscope.agent import Agent
 from agentscope.tool import FunctionTool, Toolkit
 
-from myagent import create_agent, create_agent_async
-from myagent.plugins import load_plugin
-from myagent.config import PluginConfig, load_config
+from agentbase import create_agent, create_agent_async
+from agentbase.plugins import load_plugin
+from agentbase.config import PluginConfig, load_config
 from tests.models import DeterministicModel
 from tests.test_native import ping, user
 
@@ -31,7 +31,7 @@ class PluginTests(IsolatedAsyncioTestCase):
             PluginConfig(name="../secret")
 
     async def test_disabled(self):
-        with patch("myagent.plugins.load_plugin", side_effect=AssertionError):
+        with patch("agentbase.plugins.load_plugin", side_effect=AssertionError):
             agent = create_agent(plugins=[PluginConfig(name="unknown", enabled=False)],
                                  name="helper", system_prompt="help", model=DeterministicModel())
             self.assertIs(type(agent), Agent)
@@ -60,7 +60,7 @@ plugins:
 """)
                 cfg = load_config(config)
                 modules = {item.name: load_plugin(item.name) for item in cfg.plugins}
-                with patch("myagent.plugins.load_plugin", side_effect=modules.get):
+                with patch("agentbase.plugins.load_plugin", side_effect=modules.get):
                     agent = await create_agent_async(plugins=cfg.plugins, toolkit=base,
                         model=DeterministicModel(), **cfg.agent.model_dump())
                 self.assertIsNone(await base.get_tool("local_time"))
