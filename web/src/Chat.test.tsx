@@ -6,9 +6,19 @@ import {
   waitFor,
   cleanup,
 } from "@testing-library/react";
-import { it, expect, vi, afterEach } from "vitest";
+import { it, expect, vi, afterEach, beforeEach } from "vitest";
 import { ReadableStream as NodeStream } from "node:stream/web";
 import Chat from "./Chat";
+
+// jsdom has no ResizeObserver, which the AI Elements Conversation relies on.
+class ResizeObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+});
 
 afterEach(() => {
   cleanup();
@@ -80,7 +90,9 @@ it("中文输入、流式 Markdown、停止、重试和恢复历史", async () =
   emit({ type: "delta", text: "print(42)\n```" });
   emit({ type: "done", messageId: "result" });
   writer.close();
-  expect((await screen.findByText("print(42)")).tagName).toBe("CODE");
+  expect((await screen.findByText("print(42)")).closest("code")?.tagName).toBe(
+    "CODE",
+  );
   expect(screen.getAllByRole("listitem")).toHaveLength(2);
   fireEvent.click(screen.getByText("手册"));
   expect((await screen.findByText("历史回复")).tagName).toBe("STRONG");
@@ -128,4 +140,44 @@ it("历史遗留 pending 回复点击停止后显示已停止并可重试", asyn
   expect(screen.getByText("重试")).toBeTruthy();
   expect(screen.queryByText("正在回复")).toBeNull();
   expect(screen.queryByLabelText("停止回复")).toBeNull();
+});
+
+it("助手 Markdown 中的原始 HTML、脚本、远程图片和非 http 链接保持惰性", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === "/api/agent") return Response.json({ name: "support" });
+      if (path === "/api/sessions")
+        return Response.json([
+          { id: "s1", title: "惰性", updated_at: new Date().toISOString() },
+        ]);
+      if (path === "/api/sessions/s1/messages")
+        return Response.json([
+          {
+            id: "a1",
+            role: "assistant",
+            status: "done",
+            content:
+              '<script>window.hacked=1</script>\n\n<b onclick="x()">粗体</b> <img src=x onerror="y()">\n\n[好](https://a.example/) [坏](javascript:alert(1)) ![图](https://t.example/p.png)',
+          },
+        ]);
+      throw new Error(`unexpected ${path}`);
+    }),
+  );
+  localStorage.setItem("agent-session", "s1");
+  render(<Chat />);
+  // The conversation remounts when the session changes, so query it again.
+  await waitFor(() =>
+    expect(screen.getByRole("log").textContent).toContain("<script>"),
+  );
+  const log = screen.getByRole("log");
+  expect(log.textContent).toContain('<b onclick="x()">');
+  expect(log.querySelector("script, b, img, iframe")).toBeNull();
+  expect((window as unknown as { hacked?: number }).hacked).toBeUndefined();
+  const links = [...log.querySelectorAll("a")];
+  expect(links.map((a) => a.getAttribute("href"))).toEqual([
+    "https://a.example/",
+  ]);
+  expect(log.textContent).toContain("坏");
+  expect(log.textContent).toContain("图");
 });

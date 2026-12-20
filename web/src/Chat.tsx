@@ -12,12 +12,57 @@ import {
   Clock3,
   ArrowUpRight,
 } from "lucide-react";
+import { defaultRehypePlugins, type Components } from "streamdown";
 import * as api from "./api";
 import {
   Conversation,
-  MessageResponse,
+  ConversationContent,
+  ConversationScrollButton,
 } from "./components/ai-elements/conversation";
-import { HistorySheet, IconButton } from "./components/ui/controls";
+import {
+  Message,
+  MessageContent,
+  MessageResponse,
+} from "./components/ai-elements/message";
+import {
+  PromptInput,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+} from "./components/ai-elements/prompt-input";
+import { HistorySheet } from "./components/history-sheet";
+import { Button } from "./components/ui/button";
+import { Input } from "./components/ui/input";
+import { ScrollArea } from "./components/ui/scroll-area";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "./components/ui/tooltip";
+
+// Assistant Markdown stays inert, like the previous renderer: Streamdown's
+// default `raw` rehype plugin is left out so HTML is shown as text, links keep
+// only http(s) targets, remote images show their alt text, and bold stays a
+// real <strong> (Streamdown renders a styled <span>).
+const rehypePlugins = Object.entries(defaultRehypePlugins)
+  .filter(([name]) => name !== "raw")
+  .map(([, plugin]) => plugin);
+const markdown: Components = {
+  img: ({ alt }) => <>{alt}</>,
+  a: ({ node: _node, href, children }) =>
+    href && /^https?:\/\//i.test(href) ? (
+      <a href={href} rel="noreferrer" target="_blank">
+        {children}
+      </a>
+    ) : (
+      <>{children}</>
+    ),
+  strong: ({ node: _node, ...props }) => (
+    <strong className="font-semibold" {...props} />
+  ),
+};
 
 function day(date: string) {
   const d = new Date(date),
@@ -47,13 +92,19 @@ export default function Chat() {
   const input = useRef<HTMLTextAreaElement>(null);
   const busy = useRef(new Set<string>());
   const messages = threads[active] || [];
+  // The textarea stays uncontrolled (PromptInput resets the form after submit);
+  // `draft` only mirrors it for the send button state.
+  function resetDraft(text = "") {
+    if (input.current) input.current.value = text;
+    setDraft(text);
+  }
   const pending =
     messages.at(-1)?.status === "pending" ? messages.at(-1) : undefined;
 
   async function select(id: string) {
     const ticket = ++selection.current;
     setActive(id);
-    setDraft("");
+    resetDraft();
     setNotice("");
     if (id) localStorage.setItem("agent-session", id);
     else localStorage.removeItem("agent-session");
@@ -113,6 +164,7 @@ export default function Chat() {
         localStorage.setItem("agent-session", id);
       } catch {
         setNotice("新建对话失败，请检查连接");
+        if (input.current && !input.current.value) resetDraft(text);
         return;
       } finally {
         setCreating(false);
@@ -120,7 +172,7 @@ export default function Chat() {
     }
     busy.current.add(id);
     setOnline(true);
-    setDraft("");
+    resetDraft();
     setSessions((old) => [
       {
         id,
@@ -210,14 +262,14 @@ export default function Chat() {
   );
   function sidebar(close = () => {}) {
     return (
-      <aside>
+      <aside className="side">
         <div className="brand">
           <span className="mark">
             <Layers />
           </span>
           agent基座
         </div>
-        <button
+        <Button
           className="new"
           onClick={() => {
             void select("");
@@ -227,162 +279,202 @@ export default function Chat() {
         >
           <SquarePen />
           新建对话
-        </button>
+        </Button>
         <label className="search">
           <Search />
-          <input
+          <Input
             placeholder="搜索历史会话"
             aria-label="搜索历史会话"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <nav>
-          {filtered.map((s, i) => (
-            <div key={s.id}>
-              {(!i ||
-                day(s.updated_at) !== day(filtered[i - 1].updated_at)) && (
-                <h4>{day(s.updated_at)}</h4>
-              )}
-              <button
-                className={s.id === active ? "selected" : ""}
-                onClick={() => {
-                  void select(s.id);
-                  close();
-                }}
-              >
-                <MessageSquare />
-                <span>{s.title}</span>
-              </button>
-            </div>
-          ))}
-          {!filtered.length && (
-            <p>{query ? "没有匹配的会话" : "暂无历史会话"}</p>
-          )}
-        </nav>
-        <footer>
+        <ScrollArea className="history">
+          <nav>
+            {filtered.map((s, i) => (
+              <div key={s.id}>
+                {(!i ||
+                  day(s.updated_at) !== day(filtered[i - 1].updated_at)) && (
+                  <h4>{day(s.updated_at)}</h4>
+                )}
+                <Button
+                  variant="ghost"
+                  className={s.id === active ? "item selected" : "item"}
+                  onClick={() => {
+                    void select(s.id);
+                    close();
+                  }}
+                >
+                  <MessageSquare />
+                  <span>{s.title}</span>
+                </Button>
+              </div>
+            ))}
+            {!filtered.length && (
+              <p>{query ? "没有匹配的会话" : "暂无历史会话"}</p>
+            )}
+          </nav>
+        </ScrollArea>
+        <footer className="side-foot">
           <i className={online ? "online" : ""} />
           {online ? "服务已连接" : "等待连接"}
         </footer>
       </aside>
     );
   }
+  const blocked =
+    !draft.trim() ||
+    !!pending ||
+    creating ||
+    loading ||
+    busy.current.has(active);
   return (
     <div className="shell">
       <div className="desktop">{sidebar()}</div>
-      <main>
-        <header>
+      <main className="main">
+        <header className="top">
           <HistorySheet render={sidebar} />
           <b>{sessions.find((s) => s.id === active)?.title || "新对话"}</b>
           <span>
             {agent} · {online ? "已连接" : "未连接"}
           </span>
         </header>
-        <Conversation key={active}>
-          {loading ? (
-            <LoaderCircle className="spin" />
-          ) : !messages.length ? (
-            <section className="welcome">
-              <span className="mark">
-                <Layers />
-              </span>
-              <h1>今天想聊点什么？</h1>
-              <p>向助手提问，或继续之前的对话。</p>
-              <button onClick={() => void send("现在是几点？")}>
-                <Clock3 />
-                现在是几点？
-                <ArrowUpRight />
-              </button>
-            </section>
-          ) : (
-            messages.map((m, i) => (
-              <article key={m.id} className={m.role}>
-                {m.role === "user" ? (
-                  <p>{m.content}</p>
-                ) : (
-                  <>
-                    <div className="by">
-                      <Layers />
-                      助手
-                    </div>
-                    <MessageResponse>{m.content}</MessageResponse>
-                    {m.status === "pending" && (
-                      <small>
-                        <LoaderCircle className="spin" />
-                        正在回复
-                      </small>
-                    )}
-                    {(m.status === "error" || m.status === "interrupted") && (
-                      <small>
-                        {m.status === "error"
-                          ? m.error || "回复失败"
-                          : "已停止"}
-                        <button
-                          onClick={() =>
-                            void send(messages[i - 1]?.content || "")
-                          }
-                          disabled={!!pending}
+        <Conversation
+          key={active}
+          className="conversation"
+          initial="instant"
+          resize="instant"
+        >
+          <ConversationContent className="thread" scrollClassName="scroll">
+            {loading ? (
+              <LoaderCircle className="spin" />
+            ) : !messages.length ? (
+              <section className="welcome">
+                <span className="mark">
+                  <Layers />
+                </span>
+                <h1>今天想聊点什么？</h1>
+                <p>向助手提问，或继续之前的对话。</p>
+                <Button
+                  variant="outline"
+                  className="suggest"
+                  onClick={() => void send("现在是几点？")}
+                >
+                  <Clock3 />
+                  现在是几点？
+                  <ArrowUpRight />
+                </Button>
+              </section>
+            ) : (
+              messages.map((m, i) => (
+                <article key={m.id} className={"turn " + m.role}>
+                  {m.role === "user" ? (
+                    <Message from="user" className="max-w-[85%]">
+                      <MessageContent className="text-[15px] whitespace-pre-wrap group-[.is-user]:rounded-[18px_18px_5px_18px] group-[.is-user]:px-[17px] group-[.is-user]:py-[10px]">
+                        {m.content}
+                      </MessageContent>
+                    </Message>
+                  ) : (
+                    <Message from="assistant" className="max-w-full">
+                      <div className="by">
+                        <Layers />
+                        助手
+                      </div>
+                      <MessageContent className="reply w-full">
+                        <MessageResponse
+                          controls={false}
+                          isAnimating={m.status === "pending"}
+                          linkSafety={{ enabled: false }}
+                          rehypePlugins={rehypePlugins}
+                          components={markdown}
                         >
-                          <RefreshCw />
-                          重试
-                        </button>
-                      </small>
-                    )}
-                  </>
-                )}
-              </article>
-            ))
-          )}
+                          {m.content}
+                        </MessageResponse>
+                      </MessageContent>
+                      {m.status === "pending" && (
+                        <small className="state">
+                          <LoaderCircle className="spin" />
+                          正在回复
+                        </small>
+                      )}
+                      {(m.status === "error" || m.status === "interrupted") && (
+                        <small className="state">
+                          {m.status === "error"
+                            ? m.error || "回复失败"
+                            : "已停止"}
+                          <Button
+                            variant="ghost"
+                            className="retry"
+                            onClick={() =>
+                              void send(messages[i - 1]?.content || "")
+                            }
+                            disabled={!!pending}
+                          >
+                            <RefreshCw />
+                            重试
+                          </Button>
+                        </small>
+                      )}
+                    </Message>
+                  )}
+                </article>
+              ))
+            )}
+          </ConversationContent>
+          <ConversationScrollButton
+            className="down"
+            aria-label="回到最新消息"
+          />
         </Conversation>
         <div className="dock">
           {notice && <p role="alert">{notice}</p>}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send(draft);
-            }}
-          >
-            <textarea
-              ref={input}
-              rows={2}
-              placeholder="输入消息…"
-              aria-label="输入消息"
-              maxLength={64000}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onCompositionStart={() => (composing.current = true)}
-              onCompositionEnd={() => (composing.current = false)}
-              onKeyDown={(e) => {
-                if (
-                  e.key === "Enter" &&
-                  !e.shiftKey &&
-                  !composing.current &&
-                  !e.nativeEvent.isComposing &&
-                  e.nativeEvent.keyCode !== 229
-                ) {
-                  e.preventDefault();
-                  void send(draft);
-                }
-              }}
-            />
-            <div>
-              <small>Enter 发送 · Shift + Enter 换行</small>
-              {pending ? (
-                <IconButton className="send" label="停止回复" onClick={stop}>
-                  <Square />
-                </IconButton>
-              ) : (
-                <IconButton
-                  className="send"
-                  type="submit"
-                  label="发送"
-                  disabled={creating || loading || !draft.trim()}
-                >
-                  <Send />
-                </IconButton>
-              )}
-            </div>
-          </form>
+          <PromptInput maxFiles={0} onSubmit={({ text }) => void send(text)}>
+            <PromptInputBody>
+              <PromptInputTextarea
+                ref={input}
+                rows={2}
+                placeholder="输入消息…"
+                aria-label="输入消息"
+                maxLength={64000}
+                onChange={(e) => setDraft(e.target.value)}
+                onCompositionStartCapture={() => (composing.current = true)}
+                onCompositionEndCapture={() => (composing.current = false)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.shiftKey) return;
+                  if (e.nativeEvent.keyCode === 229) e.preventDefault();
+                  else if (
+                    !composing.current &&
+                    !e.nativeEvent.isComposing &&
+                    blocked
+                  )
+                    e.preventDefault();
+                }}
+              />
+            </PromptInputBody>
+            <PromptInputFooter>
+              <small className="hint">Enter 发送 · Shift + Enter 换行</small>
+              <TooltipProvider delayDuration={450}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <PromptInputSubmit
+                      className="send"
+                      status={pending ? "streaming" : "ready"}
+                      onStop={() => void stop()}
+                      aria-label={pending ? "停止回复" : "发送"}
+                      disabled={
+                        !pending && (creating || loading || !draft.trim())
+                      }
+                    >
+                      {pending ? <Square /> : <Send />}
+                    </PromptInputSubmit>
+                  </TooltipTrigger>
+                  <TooltipContent sideOffset={6}>
+                    {pending ? "停止回复" : "发送"}
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </PromptInputFooter>
+          </PromptInput>
         </div>
       </main>
     </div>

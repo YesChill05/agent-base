@@ -17,16 +17,21 @@ for (const width of [1280, 390]) {
     await expect(input).toHaveValue(first + "\n\n");
     await input.press("Enter");
     const log = page.getByRole("log");
+    // role="log" wraps the scrolling element, which is the inner .scroll box.
+    const scroller = log.locator(".scroll");
     await expect(page.locator("li").filter({ hasText: "第一段" })).toHaveCount(
       1,
     );
     await expect(log).not.toContainText("第二段");
-    await log.evaluate((el) => (el.scrollTop = 0));
+    // Scroll up like a reader: the wheel releases the follow-the-bottom lock.
+    await log.hover();
+    await page.mouse.wheel(0, -5000);
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
     await expect(button("回到最新消息")).toBeVisible();
     await page.request.post("/api/release");
     await expect(log).toContainText("第二段");
     await expect(log.locator("pre code")).toHaveText("print(42)");
-    expect(await log.evaluate((el) => el.scrollTop)).toBeLessThan(20);
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBeLessThan(20);
     await page.reload();
     await expect(log.locator("li")).toHaveCount(61);
     await expect(log.locator("pre code")).toHaveText("print(42)");

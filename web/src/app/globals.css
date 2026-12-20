@@ -1,67 +1,148 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@source "../../node_modules/streamdown/dist/*.js";
+@source "../../node_modules/@streamdown/cjk/dist/*.js";
+
+@custom-variant dark (&:is(.dark *));
+
+/* shadcn 主题变量：显式覆盖为 DESIGN.md §5 的取值。
+   正文 #202d31，次要 #697779，主操作 #116b61，分隔线 #e4e9e7。 */
 :root {
-  --ink: #202d31;
-  --muted: #697779;
-  --accent: #116b61;
-  --line: #e4e9e7;
+  --background: #ffffff;
+  --foreground: #202d31;
+  --card: #ffffff;
+  --card-foreground: #202d31;
+  --popover: #ffffff;
+  --popover-foreground: #202d31;
+  --primary: #116b61;
+  --primary-foreground: #ffffff;
+  --secondary: #e8f3ef;
+  --secondary-foreground: #202d31;
+  --muted: #edf1f0;
+  --muted-foreground: #697779;
+  --accent: #e8efec;
+  --accent-foreground: #202d31;
+  --destructive: #a54735;
+  --border: #e4e9e7;
+  --input: #d5dedb;
+  --ring: #116b61;
+  --chart-1: #116b61;
+  --chart-2: #209867;
+  --chart-3: #c29042;
+  --chart-4: #697779;
+  --chart-5: #202d31;
+  --radius: 0.625rem;
+  --sidebar: #f5f7f6;
+  --sidebar-foreground: #202d31;
+  --sidebar-primary: #116b61;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e8efec;
+  --sidebar-accent-foreground: #202d31;
+  --sidebar-border: #e4e9e7;
+  --sidebar-ring: #116b61;
 }
+
+@theme inline {
+  --font-sans:
+    system-ui, "PingFang SC", sans-serif;
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* 以下为应用布局。未分层样式优先于 shadcn 工具类，用于把组件压回 DESIGN §5。 */
 body {
   font:
     15px/1.65 system-ui,
     "PingFang SC",
     sans-serif;
-  color: var(--ink);
+  color: var(--foreground);
 }
-button,
-.brand,
-.search,
-header,
-footer,
-.by,
-small,
-form > div {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-button {
+button:not(:disabled) {
   cursor: pointer;
-  justify-content: center;
-  border-radius: 10px;
-  padding: 8px;
-  transition: background 0.15s;
-}
-button:hover {
-  background: #e8efec;
-}
-button:disabled {
-  opacity: 0.42;
-  cursor: default;
 }
 button:focus-visible,
 input:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--primary);
 }
 svg {
   width: 18px;
   height: 18px;
   flex: none;
 }
+.brand,
+.search,
+.top,
+.side-foot,
+.by,
+.hint,
+.state,
+.dock form > div:last-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .shell {
   display: grid;
   grid-template-columns: 276px minmax(0, 1fr);
   height: 100dvh;
 }
-aside,
-main {
+.side,
+.main {
   height: 100dvh;
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-aside {
+.side {
   background: #f5f7f6;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--border);
   padding: 22px 16px 0;
 }
 .brand {
@@ -72,7 +153,7 @@ aside {
 .mark {
   display: inline-grid;
   place-items: center;
-  background: var(--accent);
+  background: var(--primary);
   border-radius: 11px;
   width: 34px;
   height: 34px;
@@ -80,9 +161,13 @@ aside {
 }
 .new,
 .send {
-  background: var(--accent);
+  background: var(--primary);
   color: white;
   height: 42px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 400;
+  gap: 10px;
 }
 .new:hover,
 .send:hover {
@@ -93,70 +178,95 @@ aside {
   padding: 8px 11px;
   background: white;
   border-radius: 10px;
-  border: 1px solid var(--line);
-  color: var(--muted);
+  border: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.search:focus-within {
+  border-color: var(--primary);
 }
 .search input {
   min-width: 0;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
   font-size: 14px;
+  color: var(--foreground);
 }
-nav {
+.search input:focus-visible {
+  outline: none;
+}
+.history {
   flex: 1;
-  overflow: auto;
+  min-height: 0;
 }
-nav p,
-nav h4,
-footer,
-small {
+.history [data-slot="scroll-area-viewport"] > div {
+  display: block !important;
+  min-width: 0;
+}
+.history h4,
+.history p,
+.side-foot,
+.state {
   font-size: 13px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
-nav p,
-nav h4 {
+.history h4,
+.history p {
   margin: 20px 10px 8px;
+  font-weight: 400;
 }
-nav button {
+.item {
   width: 100%;
-  justify-content: start;
+  height: auto;
+  justify-content: flex-start;
+  gap: 10px;
   padding: 9px 10px;
+  border-radius: 10px;
   font-size: 14px;
+  font-weight: 400;
 }
-nav svg {
+.item:hover {
+  background: var(--accent);
+}
+.item svg {
   width: 16px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
-nav span,
-header b {
+.item span,
+.top b {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.selected {
+.item.selected {
   background: #e2eeea;
-  color: var(--accent);
+  color: var(--primary);
   font-weight: 550;
 }
-footer {
+.side-foot {
   padding: 18px 6px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
-footer i {
+.side-foot i {
   width: 8px;
   height: 8px;
   border-radius: 100%;
   background: #c29042;
 }
-footer .online {
+.side-foot .online {
   background: #209867;
 }
-header {
+.top {
   height: 66px;
   padding: 0 28px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
-header span {
+.top span {
   margin-left: auto;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 13px;
 }
 .mobile {
@@ -168,8 +278,6 @@ header span {
   position: relative;
 }
 .scroll {
-  height: 100%;
-  overflow: auto;
   overscroll-behavior: contain;
 }
 .thread,
@@ -178,6 +286,7 @@ header span {
   margin: auto;
 }
 .thread {
+  display: block;
   padding: 24px 0;
 }
 .welcome {
@@ -194,131 +303,135 @@ header span {
   width: 29px;
   height: 29px;
 }
-h1 {
+.welcome h1 {
   font-size: clamp(25px, 3vw, 34px);
   font-weight: 600;
   margin: 18px 0 4px;
   letter-spacing: -0.03em;
 }
 .welcome p {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
-.welcome button,
+.suggest,
 .down {
-  margin: 26px auto 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 24px;
-  padding: 9px 16px;
-  color: var(--accent);
+  color: var(--primary);
   font-size: 14px;
+  font-weight: 400;
+  background: white;
+}
+.suggest {
+  height: auto;
+  gap: 10px;
+  margin: 26px auto 0;
+  padding: 9px 16px;
+}
+.suggest:hover,
+.down:hover {
+  background: var(--accent);
 }
 .down {
   position: absolute;
   bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
-  background: white;
+  width: auto;
+  height: auto;
   padding: 10px;
   box-shadow: 0 3px 12px #11222212;
 }
-article {
+.turn {
   margin: 12px 0 30px;
   overflow-wrap: anywhere;
   line-height: 1.85;
 }
-.user p {
-  white-space: pre-wrap;
-  background: #e8f3ef;
-  width: fit-content;
-  max-width: 85%;
-  margin-left: auto;
-  padding: 10px 17px;
-  border-radius: 18px 18px 5px 18px;
-}
 .by {
   font-weight: 600;
   font-size: 14px;
-  color: var(--accent);
+  color: var(--primary);
   margin-bottom: 8px;
 }
-.markdown :is(p, pre, ol, ul, blockquote) {
-  margin: 0.7em 0;
+.state {
+  margin-top: 6px;
 }
-.markdown ul {
-  list-style: disc;
-  padding-left: 1.5em;
+.retry {
+  height: auto;
+  padding: 8px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 400;
 }
-.markdown ol {
-  list-style: decimal;
-  padding-left: 1.5em;
+.retry:hover {
+  background: var(--accent);
 }
-.markdown h3 {
-  font-weight: bold;
-  font-size: 1.15em;
+.reply {
+  font-size: 15px;
 }
-.markdown code {
-  background: #edf1f0;
-  padding: 0.15em 0.3em;
-  border-radius: 5px;
+.reply pre,
+.reply code {
+  font-size: 0.93em;
 }
-.markdown pre {
-  overflow: auto;
-  background: #202d31;
-  color: white;
-  border-radius: 12px;
-  padding: 14px;
+.reply pre {
+  overflow-x: auto;
 }
-.markdown pre code {
-  background: transparent;
-}
-.markdown a {
-  color: var(--accent);
+.reply a {
+  color: var(--primary);
   text-decoration: underline;
-}
-.markdown blockquote {
-  border-left: 3px solid var(--accent);
-  padding-left: 12px;
 }
 .dock {
   padding: 12px 0 26px;
 }
 .dock > p {
   font-size: 14px;
-  color: #a54735;
+  color: var(--destructive);
   margin-bottom: 8px;
 }
-form {
+.dock [data-slot="input-group"] {
+  height: auto;
   padding: 14px 14px 12px 18px;
-  border: 1px solid #d5dedb;
+  border: 1px solid var(--input);
   border-radius: 20px;
   box-shadow: 0 4px 18px #13382a0b;
+  background: white;
 }
-form:focus-within {
-  border-color: var(--accent);
+.dock [data-slot="input-group"]:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 4px 18px #13382a0b;
 }
-textarea {
+.dock textarea {
   resize: none;
   outline: none;
   width: 100%;
   max-height: 22vh;
-  field-sizing: content;
   min-height: 50px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1.65;
 }
-form > div {
+.dock [data-slot="input-group-addon"] {
+  padding: 0;
   justify-content: space-between;
+}
+.hint {
+  font-size: 13px;
+  color: var(--muted-foreground);
 }
 .send {
   width: 38px;
   height: 38px;
+  padding: 0;
   border-radius: 12px;
 }
-.tip {
+.send:disabled {
+  opacity: 0.42;
+}
+[data-slot="tooltip-content"] {
   font-size: 12px;
-  background: var(--ink);
+  background: var(--foreground);
   color: white;
   padding: 4px 8px;
   border-radius: 6px;
-  z-index: 5;
 }
 .spin {
   animation: spin 1s linear infinite;
@@ -328,21 +441,34 @@ form > div {
     transform: rotate(360deg);
   }
 }
-.shade,
-.sheet {
-  position: fixed;
-  inset: 0;
-  z-index: 2;
+[data-slot="sheet-overlay"] {
   background: #15272755;
 }
 .sheet {
   width: min(86vw, 310px);
+  max-width: none;
+  padding: 0;
+  gap: 0;
   background: white;
 }
 .close {
   position: absolute;
   right: 14px;
   top: 20px;
+  width: auto;
+  height: auto;
+  padding: 8px;
+  border-radius: 10px;
+  z-index: 1;
+}
+.close:hover,
+.mobile:hover {
+  background: var(--accent);
+}
+.mobile {
+  height: auto;
+  padding: 8px;
+  border-radius: 10px;
 }
 @media (max-width: 760px) {
   .shell {
@@ -354,17 +480,17 @@ form > div {
   .mobile {
     display: flex;
   }
-  header {
+  .top {
     height: 56px;
     padding: 0 12px;
   }
   .dock {
     padding-bottom: max(14px, env(safe-area-inset-bottom));
   }
-  textarea {
+  .dock textarea {
     font-size: 16px;
   }
-  form small {
+  .hint {
     font-size: 11px;
   }
   .welcome p {
