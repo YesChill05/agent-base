@@ -12,7 +12,7 @@ Python SDK、命令行和 Next.js 对话页共用原生 AgentScope 2.0.13。当�
 uv python install 3.12
 uv sync --locked
 cp -n .env.example .env
-# 在本机编辑 .env，填入 OPENAI_API_KEY
+# 在本机编辑 .env，填入 OPENCODE_GO_API_KEY
 uv run --env-file .env agentbase --config configs/agent.yaml
 ```
 
@@ -21,6 +21,22 @@ uv run --env-file .env agentbase --config configs/agent.yaml
 `provider` 支持 `openai`、`openai_responses`、`deepseek`、`anthropic`、`gemini`、`dashscope`、`moonshot`、`minimax`、`zhipu`、`volcengine`、`xai`、`ollama`，区分大小写，其他值会失败。`api_key_env` 只填环境变量名，省略时使用该供应商的默认变量（如 `anthropic` 为 `ANTHROPIC_API_KEY`、`deepseek` 为 `DEEPSEEK_API_KEY`），显式设置优先，变量缺失或为空会失败。默认变量与各供应商可用字段见 [DESIGN.md](DESIGN.md) 第 2 节。切换供应商时需同步修改 `configs/agent.yaml` 中的 `api_key_env`，或删除该项改用默认变量。
 
 `base_url` 仅 `openai`、`openai_responses`、`deepseek`、`anthropic`、`dashscope`、`moonshot`、`minimax`、`zhipu`、`volcengine` 可用，需以 `http://` 或 `https://` 开头并原样使用，例如 `openai` 指向 OpenRouter、vLLM 等 OpenAI 兼容端点时写到 `/v1` 前缀。`gemini`、`xai`、`ollama` 设置 `base_url` 会失败。`host` 仅 `ollama` 可用。
+
+`client_kwargs` 是可选映射（键为非空字符串），原样透传给所选供应商的官方模型构造器，不解析、不改写键名，也不统一各 SDK 的语义，可用键以该供应商 SDK 的构造参数为准；OpenAI 兼容客户端用 `default_headers` 设置请求头。省略时为 `None`，非映射值（含显式 `null`）配置失败。顶层键 `api_key`、`base_url`、`host`、`organization` 为保留键，出现在 `client_kwargs` 中会装配失败（退出码 2，仅提示 `client_kwargs` 与键名，不回显值），请用 `api_key_env`、`base_url`、`host` 设置。SDK 不接受某个键时同样退出码 2，不输出参数值。请勿在 `client_kwargs` 中放密钥，包括请求头。
+
+仓库默认配置使用 OpenCode Go 的 `deepseek-v4.1-flash`（OpenAI 兼容接口），密钥放在环境变量 `OPENCODE_GO_API_KEY`。该服务要求每个请求带 `x-opencode-session` 请求头与自定义 User-Agent，默认配置写入固定值 `agent-base`，不按会话动态生成：
+
+```yaml
+model:
+  provider: openai
+  name: deepseek-v4.1-flash
+  api_key_env: OPENCODE_GO_API_KEY
+  base_url: https://opencode.ai/zen/go/v1
+  client_kwargs:
+    default_headers:
+      x-opencode-session: agent-base
+      User-Agent: agent-base/0.1
+```
 
 OpenAI 兼容端点（vLLM 等不校验密钥的服务可在该变量中填任意非空占位值）：
 

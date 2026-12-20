@@ -33,7 +33,7 @@ flowchart LR
 
 ## 2. 装配与扩展
 
-- `configs/agent.yaml` 是服务端配置。模型字段为 `provider`、`name`，以及可选的 `api_key_env`、`base_url`、`host`。`api_key_env` 只填写环境变量名，省略时按下表取该供应商的默认变量，显式设置优先，变量缺失或为空时配置失败。`provider` 区分大小写，只支持下表 12 项，其他值配置失败。`base_url` 仅下表标注的供应商可用，必须以 `http://` 或 `https://` 开头并原样透传，不自动补全或改写。省略时 `openai`、`openai_responses`、`anthropic` 使用官方客户端默认地址，其余使用凭证默认地址。`host` 仅 `ollama` 可用，原样传给 `OllamaCredential`，省略时由 Ollama 客户端取默认地址，`ollama` 不读取任何密钥。对不适用的供应商设置 `base_url` 或 `host` 会在装配时配置失败，错误信息指明字段名，不回显字段值与密钥。
+- `configs/agent.yaml` 是服务端配置。模型字段为 `provider`、`name`，以及可选的 `api_key_env`、`base_url`、`host`、`client_kwargs`。`api_key_env` 只填写环境变量名，省略时按下表取该供应商的默认变量，显式设置优先，变量缺失或为空时配置失败。`provider` 区分大小写，只支持下表 12 项，其他值配置失败。`base_url` 仅下表标注的供应商可用，必须以 `http://` 或 `https://` 开头并原样透传，不自动补全或改写。省略时 `openai`、`openai_responses`、`anthropic` 使用官方客户端默认地址，其余使用凭证默认地址。`host` 仅 `ollama` 可用，原样传给 `OllamaCredential`，省略时由 Ollama 客户端取默认地址，`ollama` 不读取任何密钥。对不适用的供应商设置 `base_url` 或 `host` 会在装配时配置失败，错误信息指明字段名，不回显字段值与密钥。`client_kwargs` 是可选映射（键为非空字符串，省略时为 `None`，非映射值含显式 `null` 在加载时配置失败），对全部 12 个供应商统一以 `client_kwargs=` 原样透传给官方模型构造器，不解析、不改写、不合并默认值，可用键以各 SDK 构造参数为准。顶层键 `api_key`、`base_url`、`host`、`organization` 为保留键，出现时（含空值）装配失败，错误信息只含 `client_kwargs` 与键名；SDK 拒绝参数时报“模型客户端初始化失败，请检查 model 配置”，均不回显参数值、凭据或底层异常。不得在 `client_kwargs` 中放密钥，包括请求头，保留键检查不识别嵌套内容。
 
   | provider | 默认变量 | 可选字段 | 省略 `base_url` 时的地址 |
   |---|---|---|---|
@@ -50,7 +50,7 @@ flowchart LR
   | `xai` | `XAI_API_KEY` | 无 | 不适用，凭证主机为 `api.x.ai` |
   | `ollama` | 不需要 | `host` | 不适用，`host` 省略时为 `None` |
 
-  `gemini`、`ollama`、`xai` 依赖 AgentScope 的 `model-gemini`、`model-ollama`、`model-xai` 可选扩展，已在 `pyproject.toml` 随 `agentscope==2.0.13` 一并声明。升级后原 `deepseek` 配置省略 `api_key_env` 时读取 `DEEPSEEK_API_KEY`，不再读取 `OPENAI_API_KEY`，升级前需确认服务端变量或显式指定。新增 `host` 字段会使配置版本摘要变化，旧会话历史仍可读，继续发送需新建会话。
+  `gemini`、`ollama`、`xai` 依赖 AgentScope 的 `model-gemini`、`model-ollama`、`model-xai` 可选扩展，已在 `pyproject.toml` 随 `agentscope==2.0.13` 一并声明。升级后原 `deepseek` 配置省略 `api_key_env` 时读取 `DEEPSEEK_API_KEY`，不再读取 `OPENAI_API_KEY`，升级前需确认服务端变量或显式指定。新增 `host`、`client_kwargs` 字段会使配置版本摘要变化（省略 `client_kwargs` 也会序列化为 `null`），旧会话历史仍可读，继续发送需新建会话。默认配置已切到 OpenCode Go 的 `deepseek-v4.1-flash`，密钥变量由 `OPENAI_API_KEY` 改为 `OPENCODE_GO_API_KEY`，升级前需在服务端设置新变量。回滚时还原旧 YAML（并备妥其引用的密钥变量）后回退代码并重启，旧摘要的会话不会被改写。
 - 同步入口为 `create_agent`。事件循环内需要注册插件时使用 `await create_agent_async(...)`。调用方提供的模型、状态、工具与中间件应保留。
 - 配置使用安全 YAML 解析。只加载受信目录 `plugins/<name>/plugin.py` 中启用的插件。禁用项跳过导入。设置模型拒绝未知字段，错误信息指明插件和字段，隐藏输入值。
 - 完成名称、配置和工具冲突检查后再注册。中间件按原有顺序在前、YAML 顺序在后排列。隔离各 Agent 的可变工具注册表。时区和日志路径等配置不可出现在模型可传参数中。
