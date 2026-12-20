@@ -2,17 +2,49 @@ import argparse
 import asyncio
 import os
 
-from agentscope.credential import DeepSeekCredential, OpenAICredential
+from agentscope.credential import (
+    AnthropicCredential, DashScopeCredential, DeepSeekCredential, GeminiCredential,
+    MiniMaxCredential, MoonshotCredential, OllamaCredential, OpenAICredential,
+    VolcengineCredential, XAICredential, ZhipuCredential,
+)
 from agentscope.message import Msg, TextBlock
-from agentscope.model import DeepSeekChatModel, OpenAIChatModel
+from agentscope.model import (
+    AnthropicChatModel, DashScopeChatModel, DeepSeekChatModel, GeminiChatModel,
+    MiniMaxChatModel, MoonshotChatModel, OllamaChatModel, OpenAIChatModel,
+    OpenAIResponseModel, VolcengineChatModel, XAIChatModel, ZhipuChatModel,
+)
 
 from .config import load_config
 from .factory import create_agent_async
 
 PROVIDERS = {
     "openai": (OpenAICredential, OpenAIChatModel),
+    "openai_responses": (OpenAICredential, OpenAIResponseModel),
     "deepseek": (DeepSeekCredential, DeepSeekChatModel),
+    "anthropic": (AnthropicCredential, AnthropicChatModel),
+    "gemini": (GeminiCredential, GeminiChatModel),
+    "dashscope": (DashScopeCredential, DashScopeChatModel),
+    "moonshot": (MoonshotCredential, MoonshotChatModel),
+    "minimax": (MiniMaxCredential, MiniMaxChatModel),
+    "zhipu": (ZhipuCredential, ZhipuChatModel),
+    "volcengine": (VolcengineCredential, VolcengineChatModel),
+    "xai": (XAICredential, XAIChatModel),
+    "ollama": (OllamaCredential, OllamaChatModel),
 }
+KEY_ENVS = {
+    "openai": "OPENAI_API_KEY",
+    "openai_responses": "OPENAI_API_KEY",
+    "deepseek": "DEEPSEEK_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+    "dashscope": "DASHSCOPE_API_KEY",
+    "moonshot": "MOONSHOT_API_KEY",
+    "minimax": "MINIMAX_API_KEY",
+    "zhipu": "ZHIPU_API_KEY",
+    "volcengine": "VOLCENGINE_API_KEY",
+    "xai": "XAI_API_KEY",
+}
+NO_BASE_URL = {"gemini", "xai", "ollama"}
 
 
 class ConfigurationError(ValueError):
@@ -23,20 +55,41 @@ def user_message(text):
     return Msg(name="user", role="user", content=[TextBlock(text=text)])
 
 
+def check_fields(settings):
+    if settings.base_url is not None:
+        if settings.provider in NO_BASE_URL:
+            raise ConfigurationError("model.base_url 不适用于当前供应商")
+        if not settings.base_url.startswith(("http://", "https://")):
+            raise ConfigurationError("model.base_url 必须以 http:// 或 https:// 开头")
+    if settings.host is not None and settings.provider != "ollama":
+        raise ConfigurationError("model.host 仅支持 provider 为 ollama")
+
+
+def credential_options(settings):
+    options = {}
+    if settings.base_url is not None:
+        options["base_url"] = settings.base_url
+    if settings.host is not None:
+        options["host"] = settings.host
+    if settings.provider != "ollama":
+        name = settings.api_key_env or KEY_ENVS[settings.provider]
+        key = os.getenv(name)
+        if not key:
+            raise ConfigurationError(f"缺少环境变量 {name}")
+        options["api_key"] = key
+    return options
+
+
 async def assemble(config, state=None, model=None):
     settings = config.model
-    if settings.base_url is not None and settings.provider != "openai":
-        raise ConfigurationError("model.base_url 仅支持 provider 为 openai")
+    if settings.provider not in PROVIDERS:
+        raise ConfigurationError("不支持的供应商，请检查 model.provider")
+    check_fields(settings)
     if model is None:
-        if settings.provider not in PROVIDERS:
-            raise ConfigurationError("不支持的供应商，请检查 model.provider")
-        key = os.getenv(settings.api_key_env)
-        if not key:
-            raise ConfigurationError(f"缺少环境变量 {settings.api_key_env}")
+        options = credential_options(settings)
         credential, provider = PROVIDERS[settings.provider]
-        options = {"base_url": settings.base_url} if settings.provider == "openai" else {}
         try:
-            model = provider(credential=credential(api_key=key, **options), model=settings.name)
+            model = provider(credential=credential(**options), model=settings.name)
         except Exception:
             raise ConfigurationError("模型客户端初始化失败，请检查 model 配置") from None
     return await create_agent_async(**config.agent.model_dump(), model=model,

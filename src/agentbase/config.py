@@ -17,14 +17,15 @@ class AgentConfig(Settings):
 class ModelConfig(Settings):
     provider: str = "openai"
     name: str = "gpt-4o-mini"
-    api_key_env: str = Field(default="OPENAI_API_KEY", pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+    api_key_env: str | None = Field(default=None, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
     base_url: str | None = None
+    host: str | None = None
 
     @field_validator("base_url")
     @classmethod
     def check_base_url(cls, value):
-        if value is None or not value.startswith(("http://", "https://")):
-            raise ValueError("base_url must start with http:// or https://")
+        if value is None:
+            raise ValueError("base_url must be a string")
         return value
 
 

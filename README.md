@@ -16,9 +16,13 @@ cp -n .env.example .env
 uv run --env-file .env agentbase --config configs/agent.yaml
 ```
 
-已导出环境变量时可直接执行 `uv run agentbase --config configs/agent.yaml`。输入 `/exit` 退出。CLI 不需要数据库。服务端在 `configs/agent.yaml` 选择模型。使用 DeepSeek 时将 provider、name、api_key_env 分别改为 deepseek、可用的模型名和 DEEPSEEK_API_KEY，并在本机设置该变量。切勿将密钥写入 YAML 或提交 .env。
+已导出环境变量时可直接执行 `uv run agentbase --config configs/agent.yaml`。输入 `/exit` 退出。CLI 不需要数据库。服务端在 `configs/agent.yaml` 选择模型，切勿将密钥写入 YAML 或提交 .env。
 
-`provider: openai` 可通过可选的 `base_url` 指向 OpenRouter、vLLM、Ollama 等 OpenAI 兼容端点。地址需写到服务商的 `/v1` 兼容前缀，按原样使用。`api_key_env` 仍必填且变量不能为空：OpenRouter 的密钥放在该环境变量中，vLLM 和 Ollama 填任意非空占位值。其他供应商设置 `base_url` 会失败。
+`provider` 支持 `openai`、`openai_responses`、`deepseek`、`anthropic`、`gemini`、`dashscope`、`moonshot`、`minimax`、`zhipu`、`volcengine`、`xai`、`ollama`，区分大小写，其他值会失败。`api_key_env` 只填环境变量名，省略时使用该供应商的默认变量（如 `anthropic` 为 `ANTHROPIC_API_KEY`、`deepseek` 为 `DEEPSEEK_API_KEY`），显式设置优先，变量缺失或为空会失败。默认变量与各供应商可用字段见 [DESIGN.md](DESIGN.md) 第 2 节。切换供应商时需同步修改 `configs/agent.yaml` 中的 `api_key_env`，或删除该项改用默认变量。
+
+`base_url` 仅 `openai`、`openai_responses`、`deepseek`、`anthropic`、`dashscope`、`moonshot`、`minimax`、`zhipu`、`volcengine` 可用，需以 `http://` 或 `https://` 开头并原样使用，例如 `openai` 指向 OpenRouter、vLLM 等 OpenAI 兼容端点时写到 `/v1` 前缀。`gemini`、`xai`、`ollama` 设置 `base_url` 会失败。`host` 仅 `ollama` 可用。
+
+OpenAI 兼容端点（vLLM 等不校验密钥的服务可在该变量中填任意非空占位值）：
 
 ```yaml
 model:
@@ -26,6 +30,24 @@ model:
   name: <服务商的模型名>
   api_key_env: <环境变量名>
   base_url: <服务商 /v1 兼容地址>
+```
+
+Anthropic（密钥放在环境变量 `ANTHROPIC_API_KEY`）：
+
+```yaml
+model:
+  provider: anthropic
+  name: <模型名>
+  api_key_env: ANTHROPIC_API_KEY
+```
+
+使用原生 Ollama 接口时选择 `ollama`，不需要密钥，`host` 省略时用 Ollama 客户端默认地址。它与 `provider: openai` 加兼容地址的方式不同，后者走 OpenAI 兼容接口，仍需非空的 `api_key_env` 变量：
+
+```yaml
+model:
+  provider: ollama
+  name: <本地模型名>
+  host: http://127.0.0.1:11434
 ```
 
 ## 启动网页

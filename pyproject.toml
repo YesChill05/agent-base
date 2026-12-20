@@ -2,7 +2,7 @@
 name = "agent-base"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["agentscope==2.0.13","pyyaml","pydantic>=2","fastapi","uvicorn","psycopg>=3.2","httpx[socks]","anyio"]
+dependencies = ["agentscope[model-gemini,model-ollama,model-xai]==2.0.13","pyyaml","pydantic>=2","fastapi","uvicorn","psycopg>=3.2","httpx[socks]","anyio"]
 
 [project.optional-dependencies]
 rag = ["agentscope[vdb-qdrant]==2.0.13"]
