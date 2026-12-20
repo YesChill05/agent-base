@@ -33,7 +33,24 @@ flowchart LR
 
 ## 2. 装配与扩展
 
-- `configs/agent.yaml` 是服务端配置。模型字段为 `provider`、`name`、`api_key_env`，以及可选的 `base_url`。`api_key_env` 只填写环境变量名。当前支持 OpenAI 和 DeepSeek。`base_url` 仅 `provider: openai` 生效，省略时使用官方默认地址，可指向 OpenAI 兼容端点。它必须以 `http://` 或 `https://` 开头并原样透传，不自动补全或改写。其他供应商设置它会配置失败。
+- `configs/agent.yaml` 是服务端配置。模型字段为 `provider`、`name`，以及可选的 `api_key_env`、`base_url`、`host`。`api_key_env` 只填写环境变量名，省略时按下表取该供应商的默认变量，显式设置优先，变量缺失或为空时配置失败。`provider` 区分大小写，只支持下表 12 项，其他值配置失败。`base_url` 仅下表标注的供应商可用，必须以 `http://` 或 `https://` 开头并原样透传，不自动补全或改写。省略时 `openai`、`openai_responses`、`anthropic` 使用官方客户端默认地址，其余使用凭证默认地址。`host` 仅 `ollama` 可用，原样传给 `OllamaCredential`，省略时由 Ollama 客户端取默认地址，`ollama` 不读取任何密钥。对不适用的供应商设置 `base_url` 或 `host` 会在装配时配置失败，错误信息指明字段名，不回显字段值与密钥。
+
+  | provider | 默认变量 | 可选字段 | 省略 `base_url` 时的地址 |
+  |---|---|---|---|
+  | `openai` | `OPENAI_API_KEY` | `base_url` | 客户端默认 |
+  | `openai_responses` | `OPENAI_API_KEY` | `base_url` | 客户端默认 |
+  | `deepseek` | `DEEPSEEK_API_KEY` | `base_url` | `https://api.deepseek.com` |
+  | `anthropic` | `ANTHROPIC_API_KEY` | `base_url` | 客户端默认 |
+  | `gemini` | `GEMINI_API_KEY` | 无 | 不适用 |
+  | `dashscope` | `DASHSCOPE_API_KEY` | `base_url` | `https://dashscope.aliyuncs.com/compatible-mode/v1` |
+  | `moonshot` | `MOONSHOT_API_KEY` | `base_url` | `https://api.moonshot.cn/v1` |
+  | `minimax` | `MINIMAX_API_KEY` | `base_url` | `https://api.minimax.io/anthropic` |
+  | `zhipu` | `ZHIPU_API_KEY` | `base_url` | `https://open.bigmodel.cn/api/paas/v4` |
+  | `volcengine` | `VOLCENGINE_API_KEY` | `base_url` | `https://ark.cn-beijing.volces.com/api/v3` |
+  | `xai` | `XAI_API_KEY` | 无 | 不适用，凭证主机为 `api.x.ai` |
+  | `ollama` | 不需要 | `host` | 不适用，`host` 省略时为 `None` |
+
+  `gemini`、`ollama`、`xai` 依赖 AgentScope 的 `model-gemini`、`model-ollama`、`model-xai` 可选扩展，已在 `pyproject.toml` 随 `agentscope==2.0.13` 一并声明。升级后原 `deepseek` 配置省略 `api_key_env` 时读取 `DEEPSEEK_API_KEY`，不再读取 `OPENAI_API_KEY`，升级前需确认服务端变量或显式指定。新增 `host` 字段会使配置版本摘要变化，旧会话历史仍可读，继续发送需新建会话。
 - 同步入口为 `create_agent`。事件循环内需要注册插件时使用 `await create_agent_async(...)`。调用方提供的模型、状态、工具与中间件应保留。
 - 配置使用安全 YAML 解析。只加载受信目录 `plugins/<name>/plugin.py` 中启用的插件。禁用项跳过导入。设置模型拒绝未知字段，错误信息指明插件和字段，隐藏输入值。
 - 完成名称、配置和工具冲突检查后再注册。中间件按原有顺序在前、YAML 顺序在后排列。隔离各 Agent 的可变工具注册表。时区和日志路径等配置不可出现在模型可传参数中。
