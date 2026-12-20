@@ -7,6 +7,8 @@ for (const width of [1280, 390]) {
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     await expect(page.getByText("support · 已连接")).toBeVisible();
+    // DESIGN §5: auxiliary text is 13px at every viewport.
+    await expect(page.locator(".hint")).toHaveCSS("font-size", "13px");
     const first = "第一问" + width;
     await input.fill(first);
     await input.dispatchEvent("compositionstart");
