@@ -339,12 +339,7 @@ export default function Chat() {
             {agent} · {online ? "已连接" : "未连接"}
           </span>
         </header>
-        <Conversation
-          key={active}
-          className="conversation"
-          initial="instant"
-          resize="instant"
-        >
+        <Conversation key={active} className="conversation">
           <ConversationContent className="thread" scrollClassName="scroll">
             {loading ? (
               <LoaderCircle className="spin" />

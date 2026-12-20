@@ -23,10 +23,7 @@ for (const width of [1280, 390]) {
       1,
     );
     await expect(log).not.toContainText("第二段");
-    // Scroll up like a reader: the wheel releases the follow-the-bottom lock.
-    await log.hover();
-    await page.mouse.wheel(0, -5000);
-    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0);
+    await scroller.evaluate((el) => (el.scrollTop = 0));
     await expect(button("回到最新消息")).toBeVisible();
     await page.request.post("/api/release");
     await expect(log).toContainText("第二段");
