@@ -5,8 +5,8 @@ from agentscope.event import TextBlockDeltaEvent
 from agentscope.message import Msg, TextBlock
 from agentscope.tool import FunctionTool, Toolkit, ToolChunk
 
-from myagent import create_agent
-from myagent.config import PluginConfig
+from agentbase import create_agent
+from agentbase.config import PluginConfig
 from tests.models import DeterministicModel
 
 

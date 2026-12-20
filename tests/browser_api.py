@@ -7,8 +7,8 @@ from uuid import uuid4
 from agentscope.state import AgentState
 from fastapi import Response
 
-from myagent.api import create_app
-from myagent.config import load_config
+from agentbase.api import create_app
+from agentbase.config import load_config
 from tests.models import DeterministicModel
 
 gate = asyncio.Event()

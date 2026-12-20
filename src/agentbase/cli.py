@@ -52,7 +52,7 @@ async def chat(path):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="myagent")
+    parser = argparse.ArgumentParser(prog="agentbase")
     parser.add_argument("--config", default="configs/agent.yaml")
     try:
         asyncio.run(chat(parser.parse_args().config))

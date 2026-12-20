@@ -1,6 +1,6 @@
 # agent基座
 
-Python SDK、命令行和 Next.js 对话页共用原生 AgentScope 2.0.13。当前面向本机单用户，无鉴权。请只监听回环地址。项目从源码目录运行，Python 包和 CLI 名为 `myagent`。
+Python SDK、命令行和 Next.js 对话页共用原生 AgentScope 2.0.13。当前面向本机单用户，无鉴权。请只监听回环地址。项目从源码目录运行，Python 包和 CLI 名为 `agentbase`。
 
 [设计规范](DESIGN.md) · [开发指南](AGENTS.md) · [验收记录](docs/verification.md)
 
@@ -13,10 +13,10 @@ uv python install 3.12
 uv sync --locked
 cp -n .env.example .env
 # 在本机编辑 .env，填入 OPENAI_API_KEY
-uv run --env-file .env myagent --config configs/agent.yaml
+uv run --env-file .env agentbase --config configs/agent.yaml
 ```
 
-已导出环境变量时可直接执行 `uv run myagent --config configs/agent.yaml`。输入 `/exit` 退出。CLI 不需要数据库。服务端在 `configs/agent.yaml` 选择模型。使用 DeepSeek 时将 provider、name、api_key_env 分别改为 deepseek、可用的模型名和 DEEPSEEK_API_KEY，并在本机设置该变量。切勿将密钥写入 YAML 或提交 .env。
+已导出环境变量时可直接执行 `uv run agentbase --config configs/agent.yaml`。输入 `/exit` 退出。CLI 不需要数据库。服务端在 `configs/agent.yaml` 选择模型。使用 DeepSeek 时将 provider、name、api_key_env 分别改为 deepseek、可用的模型名和 DEEPSEEK_API_KEY，并在本机设置该变量。切勿将密钥写入 YAML 或提交 .env。
 
 ## 启动网页
 
@@ -25,7 +25,7 @@ uv run --env-file .env myagent --config configs/agent.yaml
 ```bash
 createdb agent_base
 psql -v ON_ERROR_STOP=1 -d agent_base -f db/001_init.sql
-uv run --env-file .env uvicorn myagent.api:app --host 127.0.0.1 --port 8000 --workers 1
+uv run --env-file .env uvicorn agentbase.api:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
 另开一个终端，在项目根目录执行下列命令。前端使用 Node.js 24 和 npm。
@@ -42,7 +42,7 @@ npm run dev -- -H 127.0.0.1
 
 ## SDK 与可选检索
 
-参见 [插件示例](docs/plugins.md) 和 [原生能力](docs/native-capabilities.md)。无插件时可直接调用 `myagent.create_agent(**options)`。异步环境使用 `await myagent.create_agent_async(...)` 注册工具。
+参见 [插件示例](docs/plugins.md) 和 [原生能力](docs/native-capabilities.md)。无插件时可直接调用 `agentbase.create_agent(**options)`。异步环境使用 `await agentbase.create_agent_async(...)` 注册工具。
 
 ```bash
 uv sync --locked --extra rag
@@ -54,7 +54,7 @@ uv sync --locked --extra rag
 import os
 from agentscope.tool import Toolkit
 from examples.native_rag import native_rag
-from myagent import create_agent_async
+from agentbase import create_agent_async
 
 rag = native_rag(os.environ["QDRANT_URL"], "manual", embedding_model, "agentic")
 tools = Toolkit()

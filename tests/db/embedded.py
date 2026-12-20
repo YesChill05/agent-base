@@ -7,8 +7,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
-from myagent.api import create_app
-from myagent.storage import Storage
+from agentbase.api import create_app
+from agentbase.storage import Storage
 from tests.models import DeterministicModel
 from tests.test_api import client
 from tests.test_storage import StorageChecks

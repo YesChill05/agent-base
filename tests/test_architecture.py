@@ -17,7 +17,7 @@ class Architecture(unittest.TestCase):
                         for item in node.names:
                             parts = (module + "." + item.name).strip(".").split(".")
                             if root == "plugins":
-                                self.assertNotEqual(parts[0], "myagent", path)
+                                self.assertNotEqual(parts[0], "agentbase", path)
                             if parts[0] == "agentscope":
                                 self.assertFalse(any(p.startswith("_") for p in parts), path)
                     if isinstance(node, ast.Attribute):

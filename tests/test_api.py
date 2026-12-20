@@ -9,9 +9,9 @@ import httpx
 import psycopg
 from agentscope.state import AgentState
 
-from myagent.api import create_app, generate, Prompt
-from myagent.config import load_config
-from myagent.storage import Storage
+from agentbase.api import create_app, generate, Prompt
+from agentbase.config import load_config
+from agentbase.storage import Storage
 from tests.models import DeterministicModel
 
 
@@ -99,7 +99,7 @@ class API(unittest.IsolatedAsyncioTestCase):
 
 class StreamLifecycle(unittest.IsolatedAsyncioTestCase):
     async def test_send_failure(self):
-        from myagent.api import ReplyStream
+        from agentbase.api import ReplyStream
         store, runs = Memory(), {}
         body = generate(store, load_config("configs/agent.yaml"), "test", runs, uuid4(),
                         Prompt(request_id=uuid4(), text="hello"), DeterministicModel())

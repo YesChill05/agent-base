@@ -1,6 +1,6 @@
 # agent基座开发指南
 
-适用于本目录及子目录。默认使用中文交流和写文档。产品名为 **agent基座**，保留 Python 导入名与命令名 `myagent`。
+适用于本目录及子目录。默认使用中文交流和写文档。产品名为 **agent基座**，保留 Python 导入名与命令名 `agentbase`。
 
 ## 开始工作
 
@@ -13,17 +13,17 @@
 
 | 任务 | 主要文件 | 重点验证 |
 |---|---|---|
-| SDK 和装配 | src/myagent/factory.py、config.py、plugins.py | 原生对照、参数透传、隔离、错误脱敏 |
+| SDK 和装配 | src/agentbase/factory.py、config.py、plugins.py | 原生对照、参数透传、隔离、错误脱敏 |
 | 新增插件 | plugins/插件名/plugin.py、requirements.txt、configs/agent.yaml | Settings、build、独立装配、禁用不导入与工具冲突 |
-| 模型与 CLI | src/myagent/cli.py、.env.example | 缺少凭据时只提示变量名，使用确定性模型验证对话 |
+| 模型与 CLI | src/agentbase/cli.py、.env.example | 缺少凭据时只提示变量名，使用确定性模型验证对话 |
 | 检索 | examples/native_rag.py、tests/test_rag.py | 静态输入与工具检索，区分内存和远程集合 |
-| 存储与接口 | db/001_init.sql、src/myagent/storage.py、api.py | 状态恢复、去重、事务、断连与中断 |
+| 存储与接口 | db/001_init.sql、src/agentbase/storage.py、api.py | 状态恢复、去重、事务、断连与中断 |
 | 对话界面 | web/src/Chat.tsx、api.ts、app/、components/ | 分帧、请求隔离、中文输入、滚动、键盘与刷新恢复 |
 
 ## 代码边界
 
 - 使用发布版 AgentScope 2.0.13 的公开接口。不改安装包，不导入私有模块，不读写私有字段，不替换框架方法，不另写推理循环。缺少公开扩展点时记录限制。
-- 工厂返回原生 Agent。异步上下文中使用 create_agent_async 注册工具。插件不能反向导入 myagent，不接受配置中的任意脚本路径。保持禁用项不导入、全部冲突检查通过后再注册。
+- 工厂返回原生 Agent。异步上下文中使用 create_agent_async 注册工具。插件不能反向导入 agentbase，不接受配置中的任意脚本路径。保持禁用项不导入、全部冲突检查通过后再注册。
 - SQL 参数化执行。展示消息与 AgentState 快照分别存储。不得在事务提交前发 done。更改表结构时同时考虑已有数据库，CREATE TABLE IF NOT EXISTS 不会升级已有表。
 - Next.js 的 page.tsx 保持服务端组件，交互放在 Chat.tsx。使用 TypeScript strict。组件不直接请求模型。调整事件格式时同步修改 Python、TypeScript、协议文档及两端测试。
 - 凭据仅来自服务端环境变量。不得打印密钥、数据库连接串、完整 .env 或私有状态。示例只放变量名与本地占位值。当前服务仅面向本地单用户、单 worker。
