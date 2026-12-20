@@ -56,3 +56,16 @@ jobs:
         run: npm test
       - name: Web production build
         run: npm run build
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.14.0"
+          enable-cache: true
+      - name: Install Python 3.12
+        run: uv python install 3.12
+      - name: Sync Python dependencies
+        working-directory: .
+        run: uv sync --locked --extra rag
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests (production mode)
+        run: npx playwright test tests/chat.spec.ts
