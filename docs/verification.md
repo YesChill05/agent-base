@@ -1,6 +1,6 @@
 # agent基座验收记录
 
-2026-12-20 在 macOS、Python 3.12.16、AgentScope 2.0.13 和 Node.js 24 上执行。未找到原有 MyAgent 项目，在 Developer/agent基座 新建源码目录。目录未启用 Git，无里程碑提交。[计划执行副本](PLAN.md)保留未完成的勾选项，桌面原件未改动。
+2026-12-20 在 macOS、Python 3.12.16、AgentScope 2.0.13 和 Node.js 24 上执行。未找到原有 MyAgent 项目，在 Developer/agent基座 新建源码目录。仓库 YesChill05/agent-base 已启用 Git 与 GitHub Actions CI（python-tests、web-tests），基线 bd9cf2901a25de26c5be5fe2c196f26e8adfdcc2 的 main CI 为 success（run 50620732595）。[计划执行副本](PLAN.md)保留未完成的勾选项，桌面原件未改动。
 
 ## 实测
 
@@ -10,10 +10,10 @@
 |M2|tests/test_plugins.py、tests/test_standalone.py|5 项通过。另在只安装声明依赖的独立 uv 环境复制插件和测试，装配通过|
 |M3|tests/test_cli.py、tests/test_rag.py|CLI 无凭据、离线对话、本地内存 QdrantStore 静态和工具检索通过。OpenAI 和 DeepSeek 客户端离线构造通过。外部 Qdrant 与真实模型各跳过 1 项|
 |M4|tests/test_storage.py、tests/test_api.py|5 项通过，包括工具上下文跨进程序列化、进程内流式与失败清理。独立 PG 服务 4 项跳过。现有 PG 套接字连接被拒绝，独立 initdb 的共享内存操作也被拒绝|
-|M5|web/src/api.test.ts、web/src/Chat.test.tsx、web/tests/chat.spec.ts|npm ci --offline、npm test 4 项、npm run build 通过。生产模式 Playwright 启动测试服务时报 listen EPERM，浏览器断言未运行。npm run dev 和 npm run start 同样无法监听。DOM 测试未验证布局、键盘焦点或 Next.js 代理实时性|
+|M5|web/src/api.test.ts、web/src/Chat.test.tsx、web/tests/chat.spec.ts|npm ci --offline、npm test 2 个文件 4 项通过、npm run build 通过（CI web-tests 同样通过）。npx playwright test tests/chat.spec.ts 在本地生产模式下 2 passed（1280、390 两个视口各 1 个用例），该测试 CI 未运行。布局、键盘焦点与 Next.js 代理实时性由生产模式浏览器测试覆盖|
 |M6|tests/test_architecture.py|静态边界和发布包 RECORD 源码哈希检查 2 项通过。人工核对了按路径加载受信插件、Toolkit 复制和公开事件调用|
 
-默认 Python 测试 16 项通过，0 项失败，6 项跳过。另行执行的嵌入式数据库测试 5 项通过。当前会话无 pytest，指定 pytest 命令无法启动。改用 unittest 运行同一批测试。网络权限限制导致 create-next-app、shadcn 注册表与 AI Elements 下载失败。手动搭建 Next.js，使用 Radix UI 与本地组件、marked 分词和 React 转义渲染。尚未换用计划指定的 shadcn/ui、AI Elements 与 Streamdown。
+默认 Python 测试共 22 项，16 项通过，0 项失败，6 项跳过（未配置 TEST_DATABASE_URL、TEST_QDRANT_URL、RUN_REAL_MODEL）。真实 PostgreSQL、外部 Qdrant 与真实模型未在本机实测。另行执行的嵌入式数据库测试 5 项通过。当前会话无 pytest，指定 pytest 命令无法启动。改用 unittest 运行同一批测试。网络权限限制导致 create-next-app、shadcn 注册表与 AI Elements 下载失败。手动搭建 Next.js，使用 Radix UI 与本地组件、marked 分词和 React 转义渲染。尚未换用计划指定的 shadcn/ui、AI Elements 与 Streamdown。
 
 ## 数据库复测
 
