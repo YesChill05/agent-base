@@ -1,0 +1,43 @@
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True, strict=True)
+
+
+class AgentConfig(Settings):
+    name: str = Field(min_length=1)
+    system_prompt: str
+
+
+class ModelConfig(Settings):
+    provider: str = "openai"
+    name: str = "gpt-4o-mini"
+    api_key_env: str = Field(default="OPENAI_API_KEY", pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+class PluginConfig(Settings):
+    name: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+    enabled: bool = True
+    settings: dict[str, Any] = Field(default_factory=dict)
+
+
+class Config(Settings):
+    agent: AgentConfig
+    model: ModelConfig = Field(default_factory=ModelConfig)
+    plugins: list[PluginConfig] = Field(default_factory=list)
+
+
+def load_config(path: str | Path) -> Config:
+    try:
+        data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        return Config.model_validate(data)
+    except yaml.YAMLError:
+        raise ValueError("Invalid YAML configuration") from None
+    except ValidationError as exc:
+        fields = [".".join(map(str, err["loc"])) for err in exc.errors()]
+        raise ValueError("Invalid configuration fields " + ", ".join(fields)) from None

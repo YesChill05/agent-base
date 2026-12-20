@@ -1,0 +1,66 @@
+# agent基座
+
+Python SDK、命令行和 Next.js 对话页共用原生 AgentScope 2.0.13。当前面向本机单用户，无鉴权。请只监听回环地址。项目从源码目录运行，Python 包和 CLI 名为 `myagent`。
+
+[设计规范](DESIGN.md) · [开发指南](AGENTS.md) · [验收记录](docs/verification.md)
+
+## 启动命令行
+
+安装 uv、Python 3.12，确保系统能加载 PostgreSQL 的 libpq。macOS 可通过 Homebrew 安装 PostgreSQL 17。下列命令在项目根目录执行。
+
+```bash
+uv python install 3.12
+uv sync --locked
+cp -n .env.example .env
+# 在本机编辑 .env，填入 OPENAI_API_KEY
+uv run --env-file .env myagent --config configs/agent.yaml
+```
+
+已导出环境变量时可直接执行 `uv run myagent --config configs/agent.yaml`。输入 `/exit` 退出。CLI 不需要数据库。服务端在 `configs/agent.yaml` 选择模型。使用 DeepSeek 时将 provider、name、api_key_env 分别改为 deepseek、可用的模型名和 DEEPSEEK_API_KEY，并在本机设置该变量。切勿将密钥写入 YAML 或提交 .env。
+
+## 启动网页
+
+启动 PostgreSQL 并确保当前用户有建库权限。默认 DATABASE_URL 为 postgresql:///agent_base。使用其他连接地址时，将 psql 命令和 .env 同步修改。
+
+```bash
+createdb agent_base
+psql -v ON_ERROR_STOP=1 -d agent_base -f db/001_init.sql
+uv run --env-file .env uvicorn myagent.api:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+另开一个终端，在项目根目录执行下列命令。前端使用 Node.js 24 和 npm。
+
+```bash
+cd web
+npm ci
+npm run dev -- -H 127.0.0.1
+```
+
+打开 [本地对话页](http://127.0.0.1:3000)。生产模式执行 `npm run build && npm run start -- -H 127.0.0.1`。如需改代理地址，在 web/.env.local 中设置 FASTAPI_ORIGIN 并重新构建。请勿把模型密钥放到 web 目录。
+
+后端通过 AGENT_CONFIG 选择 YAML 路径，默认 configs/agent.yaml。配置变更后重启，并创建新会话。会话历史和原生快照分别存储。生成失败或被中断时保留展示记录，下一次推理从上一次完整提交的状态继续。中断路由使用当前进程的任务表，只支持单 worker。请限制数据库和日志目录的访问权限。
+
+## SDK 与可选检索
+
+参见 [插件示例](docs/plugins.md) 和 [原生能力](docs/native-capabilities.md)。无插件时可直接调用 `myagent.create_agent(**options)`。异步环境使用 `await myagent.create_agent_async(...)` 注册工具。
+
+```bash
+uv sync --locked --extra rag
+```
+
+启动自己的 Qdrant 服务，在环境变量 QDRANT_URL 指向服务地址。使用与入库相同的官方向量模型、维度和现有集合。以下代码在异步函数中执行，embedding_model 和 options 由调用者提供。常规 CLI 和网页默认不连接向量服务。
+
+```python
+import os
+from agentscope.tool import Toolkit
+from examples.native_rag import native_rag
+from myagent import create_agent_async
+
+rag = native_rag(os.environ["QDRANT_URL"], "manual", embedding_model, "agentic")
+tools = Toolkit()
+for tool in await rag.list_tools():
+    await tools.add_tool(tool)
+agent = await create_agent_async(**options, toolkit=tools, middlewares=[rag])
+```
+
+静态注入将 mode 改为 static。验收命令、服务依赖和当前缺口见 [验收记录](docs/verification.md)。

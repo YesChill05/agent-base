@@ -1,0 +1,30 @@
+{
+  "name": "agent-base-web",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build --webpack",
+    "start": "next start",
+    "test": "vitest run src"
+  },
+  "dependencies": {
+    "lucide-react": "https://mirrors.huaweicloud.com/repository/npm/lucide-react/-/lucide-react-1.93.0.tgz",
+    "marked": "https://registry.npmjs.org/marked/-/marked-18.0.11.tgz",
+    "next": "16.5.2",
+    "radix-ui": "1.9.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@testing-library/react": "https://registry.npmjs.org/@testing-library/react/-/react-16.3.3.tgz",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "https://registry.npmjs.org/jsdom/-/jsdom-31.3.0.tgz",
+    "playwright": "1.66.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vitest": "https://registry.npmjs.org/vitest/-/vitest-5.1.2.tgz"
+  }
+}

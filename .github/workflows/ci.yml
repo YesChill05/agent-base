@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-tests:
+    name: python-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.14.0"
+          enable-cache: true
+      - name: Install Python 3.12
+        run: uv python install 3.12
+      - name: Sync Python dependencies
+        run: uv sync --locked --extra rag
+      - name: Install embedded database test dependencies
+        run: npm ci --prefix tests/db
+      - name: Python unit tests
+        run: uv run --locked --extra rag python -m unittest discover -v
+      - name: Embedded PostgreSQL tests
+        run: uv run --locked --extra rag python -m unittest tests.db.embedded -v
+
+  web-tests:
+    name: web-tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web dependencies
+        run: npm ci
+      - name: Web unit tests
+        run: npm test
+      - name: Web production build
+        run: npm run build

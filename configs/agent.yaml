@@ -1,0 +1,15 @@
+agent:
+  name: support
+  system_prompt: 你是客服助手。
+model:
+  provider: openai
+  name: gpt-4o-mini
+  api_key_env: OPENAI_API_KEY
+plugins:
+  - name: audit_log
+    settings:
+      level: INFO
+      output: ./logs/support.log
+  - name: local_time
+    settings:
+      timezone: Asia/Shanghai

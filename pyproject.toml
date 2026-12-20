@@ -1,0 +1,21 @@
+[project]
+name = "agent-base"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["agentscope==2.0.13","pyyaml","pydantic>=2","fastapi","uvicorn","psycopg>=3.2","httpx[socks]","anyio"]
+
+[project.optional-dependencies]
+rag = ["agentscope[vdb-qdrant]==2.0.13"]
+
+[project.scripts]
+myagent = "myagent.cli:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["src","."]
+
+[build-system]
+requires = ["uv_build>=0.14,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "myagent"

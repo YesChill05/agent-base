@@ -1,0 +1,14 @@
+.venv/
+.env
+.env.*
+!.env.example
+__pycache__/
+.pytest_cache/
+logs/
+.pg/
+node_modules/
+.next/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.DS_Store
