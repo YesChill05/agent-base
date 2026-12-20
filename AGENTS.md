@@ -68,7 +68,7 @@ npm run build
 npx playwright test tests/chat.spec.ts
 ```
 
-浏览器测试依赖本机 Chromium，缺少时运行 `npx playwright install chromium`。保持 FASTAPI_ORIGIN 为默认值，确保 8000 和 3219 端口空闲。测试会自行启动测试后端和生产模式 Next.js。
+浏览器测试依赖本机 Chromium，缺少时运行 `npx playwright install chromium`。保持 FASTAPI_ORIGIN 为默认值，确保 8000 和 3219 端口空闲。测试会自行启动测试后端和生产模式 Next.js。CI 的 `web-tests` 在 Ubuntu 上执行 `npx playwright test tests/chat.spec.ts`，本地命令不变。
 
 ### 外部服务
 
