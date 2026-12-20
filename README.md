@@ -90,6 +90,45 @@ npm run dev -- -H 127.0.0.1
 
 ## SDK 与可选检索
 
+### 配置启用原生检索（CLI 与网页）
+
+默认配置不含 `rag` 段，不导入检索依赖，也不连接向量服务。启用后 CLI 与网页使用同一装配入口，按以下步骤操作。
+
+1. 安装检索依赖：`uv sync --locked --extra rag`。
+2. 启动自己的 Qdrant 服务，在 `.env` 设置 `QDRANT_URL`（见 `.env.example`，地址须以 `http://` 或 `https://` 开头）。服务端按 `rag.url_env` 指定的变量名读取，默认 `QDRANT_URL`。
+3. 在 `configs/agent.yaml` 增加 `rag` 段（文件中有注释示例）。`openai` 的密钥取自 `api_key_env`，省略时为 `OPENAI_API_KEY`；可选 `base_url`（须以 `http://` 或 `https://` 开头并原样使用），不接受 `host`。
+
+   ```yaml
+   rag:
+     collection: manual
+     mode: agentic            # 或 static，省略为 agentic
+     embedding:
+       provider: openai
+       name: text-embedding-3-small
+       dimensions: 1536
+   ```
+
+   `ollama` 不读取任何密钥，可选 `host`（省略时用 Ollama 默认地址），不接受 `base_url`。需自行运行 Ollama 并拉取向量模型：
+
+   ```yaml
+   rag:
+     collection: manual
+     embedding:
+       provider: ollama
+       name: nomic-embed-text
+       dimensions: 768
+   ```
+
+   本版只支持 `openai` 与 `ollama` 两种向量供应商，不提供 `parameters`、`client_kwargs`。`provider`、`mode`、字段名和值有误时配置失败并指明字段，不回显值与密钥。
+4. 入库：`uv run --env-file .env agentbase ingest <文档或目录>...`，可再加 `--config <路径>`（默认 `configs/agent.yaml`）。目录递归收集 `.md`、`.txt`，按相对路径排序，其他扩展忽略。每个文件统一换行并去首尾空白，按空行分段，超过 800 字符的段按 800 字符硬切，一块一条记录，来源为文件名（目录内为相对路径）。成功时最后一行输出 `files=<N> chunks=<M> collection=<名称>`。入库只追加，不清空、不删除、不去重，重复执行会产生重复记录；失败可能已写入部分文件。
+5. 重启服务并新建会话，CLI 与网页即启用检索。`agentic` 提供 `search_knowledge` 工具由模型按需调用，`static` 在每轮推理前直接注入检索结果，不注册工具。`rag` 段参与配置版本，增删或修改后旧会话历史仍可读，继续发送需新建会话。
+
+入库与检索必须使用同一向量模型和维度。更换模型或维度时请使用新的 `collection` 重新入库，不会自动重建。移除 `rag` 段并重启即回到未启用状态，已写入的向量不会被撤销。
+
+退出码：用法错误、缺少 `rag` 配置、缺少环境变量或缺少 `rag` 依赖为 2，提示不含配置值与密钥；路径不存在、没有有效文本或向量服务失败为 1，只输出通用提示。本命令不做知识库管理，也不支持删除、重建或浏览集合。
+
+### 手工装配（SDK）
+
 参见 [插件示例](docs/plugins.md) 和 [原生能力](docs/native-capabilities.md)。无插件时可直接调用 `agentbase.create_agent(**options)`。异步环境使用 `await agentbase.create_agent_async(...)` 注册工具。
 
 ```bash
