@@ -187,6 +187,20 @@ export default function Chat() {
     try {
       const result = await api.interrupt(active, pending.request_id);
       if (!result.interrupted) await select(active);
+      else if (!busy.current.has(active)) {
+        const id = active;
+        const rid = pending.request_id;
+        setThreads((old) => ({
+          ...old,
+          [id]: (old[id] || []).map((m) =>
+            m.role === "assistant" &&
+            m.request_id === rid &&
+            m.status === "pending"
+              ? { ...m, status: "interrupted" }
+              : m,
+          ),
+        }));
+      }
     } catch {
       setNotice("停止失败，请检查网络");
     }
