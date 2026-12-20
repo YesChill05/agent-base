@@ -14,7 +14,7 @@ for (const width of [1280, 390]) {
     await expect(page.locator("article")).toHaveCount(0);
     await input.dispatchEvent("compositionend");
     await input.press("Shift+Enter");
-    await expect(input).toHaveValue(first + "\n");
+    await expect(input).toHaveValue(first + "\n\n");
     await input.press("Enter");
     const log = page.getByRole("log");
     await expect(page.locator("li").filter({ hasText: "第一段" })).toHaveCount(
@@ -40,8 +40,11 @@ for (const width of [1280, 390]) {
     await page.reload();
     await expect(log).toContainText("已停止");
     if (width < 760) await button("打开历史").press("Enter");
-    await page.getByLabel("搜索历史会话").fill(first);
-    await button(first).press("Enter");
+    const scope = width < 760 ? page.locator(".sheet") : page;
+    await scope.getByLabel("搜索历史会话").fill(first);
+    await scope
+      .getByRole("button", { name: first, exact: true })
+      .press("Enter");
     if (width < 760) await expect(button("打开历史")).toBeFocused();
     await expect(log).toContainText("第二段");
   });
