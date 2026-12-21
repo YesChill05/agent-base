@@ -80,7 +80,10 @@ def credential_options(settings):
     return options
 
 
-async def assemble(config, state=None, model=None):
+async def assemble(config, state=None, model=None, use_rag=None):
+    enabled = config.rag is not None if use_rag is None else use_rag
+    if enabled and config.rag is None:
+        raise ConfigurationError("未配置 RAG")
     settings = config.model
     if settings.provider not in PROVIDERS:
         raise ConfigurationError("不支持的供应商，请检查 model.provider")
@@ -94,7 +97,7 @@ async def assemble(config, state=None, model=None):
         except Exception:
             raise ConfigurationError("模型客户端初始化失败，请检查 model 配置") from None
     options = {}
-    if config.rag is not None:
+    if enabled:
         from . import rag
         options = await rag.agent_options(config.rag)
     return await create_agent_async(**config.agent.model_dump(), model=model,

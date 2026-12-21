@@ -10,7 +10,7 @@ import psycopg
 from agentscope.event import ReplyEndEvent, TextBlockDeltaEvent, TextBlockStartEvent
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, StrictBool, StringConstraints
 from typing import Annotated
 
 from .cli import assemble, user_message
@@ -21,6 +21,7 @@ from .storage import Conflict, Storage
 class Prompt(BaseModel):
     request_id: UUID
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64000)]
+    use_rag: StrictBool | None = None
 
 
 def frame(kind, **fields):
@@ -73,7 +74,7 @@ async def generate(storage, config, version, runs, sid, prompt, model):
             status = "error"
             agent = None
             try:
-                agent = await assemble(config, state, model)
+                agent = await assemble(config, state, model, prompt.use_rag)
                 async with aclosing(run.events(agent, prompt.text)) as events:
                     async for event in events:
                         if isinstance(event, TextBlockStartEvent):
@@ -127,7 +128,7 @@ def create_app(storage=None, config=None, model=None):
 
     @app.get("/api/agent")
     async def agent_info():
-        return {"name": config.agent.name}
+        return {"name": config.agent.name, "rag": config.rag is not None}
 
     @app.post("/api/sessions")
     async def create():
@@ -143,6 +144,8 @@ def create_app(storage=None, config=None, model=None):
 
     @app.post("/api/sessions/{sid}/reply")
     async def reply(sid: UUID, prompt: Prompt):
+        if prompt.use_rag is True and config.rag is None:
+            return JSONResponse({"detail": "未配置 RAG"}, status_code=400)
         return ReplyStream(generate(storage, config, version, runs, sid, prompt, model),
                                  media_type="application/x-ndjson",
                                  headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})

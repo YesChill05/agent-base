@@ -55,7 +55,7 @@ flowchart LR
 - 配置使用安全 YAML 解析。只加载受信目录 `plugins/<name>/plugin.py` 中启用的插件。禁用项跳过导入。设置模型拒绝未知字段，错误信息指明插件和字段，隐藏输入值。
 - 完成名称、配置和工具冲突检查后再注册。中间件按原有顺序在前、YAML 顺序在后排列。隔离各 Agent 的可变工具注册表。时区和日志路径等配置不可出现在模型可传参数中。
 - 审计日志仅记录结果和耗时。消息、快照和工具结果可能包含敏感内容，限制数据库访问，禁止把原生快照、推理过程或凭据写入浏览器响应。
-- RAG 使用官方 KnowledgeBase、RAGMiddleware 与 QdrantStore。静态模式验证首轮模型输入，工具模式验证 search_knowledge 返回命中。接入示例见 [native_rag.py](examples/native_rag.py)。CLI 与网页可通过 `rag` 配置启用原生 RAG，并用最小入库命令 `agentbase ingest` 追加文档；未配置 `rag` 时不导入检索依赖、不连接向量服务，仍不做知识库管理平台与运行时热插拔。`rag` 配置的字段、向量供应商（仅 `openai`、`ollama`）与入库规则见 [README](README.md) 的检索章节。`rag` 段进入配置版本摘要，省略时序列化结果与旧版一致。
+- RAG 使用官方 KnowledgeBase、RAGMiddleware 与 QdrantStore。静态模式验证首轮模型输入，工具模式验证 search_knowledge 返回命中。接入示例见 [native_rag.py](examples/native_rag.py)。CLI 与网页可通过 `rag` 配置启用原生 RAG，并用最小入库命令 `agentbase ingest` 追加文档；未配置 `rag` 时不导入检索依赖、不连接向量服务，仍不做知识库管理平台与运行时热插拔。`rag` 配置的字段、向量供应商（仅 `openai`、`ollama`）与入库规则见 [README](README.md) 的检索章节。`rag` 段进入配置版本摘要，省略时序列化结果与旧版一致。网页按次开关默认关，API 显式 `use_rag` 覆盖配置默认，未传沿用配置；CLI 不带该参数，行为不变。开关不进入配置版本、会话快照与数据库。
 
 ## 3. 会话和数据库
 
@@ -84,11 +84,11 @@ flowchart LR
 
 | 方法与路径 | 输入或返回 |
 |---|---|
-| GET /api/agent | 当前助手名称 name |
+| GET /api/agent | 当前助手名称 name 与严格布尔 rag（`config.rag` 是否存在，即服务端是否具备检索能力） |
 | POST /api/sessions | 新会话 id |
 | GET /api/sessions | id、title、updated_at 组成的摘要数组 |
 | GET /api/sessions/{sid}/messages | 按 seq 升序的展示消息。包含 id、request_id、role、content 和 status |
-| POST /api/sessions/{sid}/reply | JSON 请求体包含 UUID request_id 与去除首尾空白后 1 至 64000 个字符的 text |
+| POST /api/sessions/{sid}/reply | JSON 请求体包含 UUID request_id、去除首尾空白后 1 至 64000 个字符的 text，以及可选严格布尔 use_rag（非布尔返回 422）。省略或 null 沿用配置（已配置 `rag` 即启用，未配置则关闭）；false 本轮不启用检索，即使已配置 `rag` 也不装配检索、不调用向量模型、不连接向量服务；true 本轮启用检索，若未配置 `rag` 则在建流前返回 HTTP 400 `{"detail": "未配置 RAG"}`，不写数据库、不进入 NDJSON 流。true 且已配置但缺环境变量或依赖时仍以流内 error 事件表达。同一会话不同轮次的开关可以不同 |
 | POST /api/sessions/{sid}/interrupt | 建议带查询参数 request_id，防止停止后续请求。返回 interrupted 布尔值 |
 
 回复使用 `application/x-ndjson`。每行一个 UTF-8 JSON 对象，允许零个或多个 delta，随后恰好一个终态。以下为同一轮成功响应。
