@@ -7,6 +7,8 @@ for (const width of [1280, 390]) {
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     await expect(page.getByText("support · 已连接")).toBeVisible();
+    // DESIGN §5: auxiliary text is 13px at every viewport.
+    await expect(page.locator(".hint")).toHaveCSS("font-size", "13px");
     const first = "第一问" + width;
     await input.fill(first);
     await input.dispatchEvent("compositionstart");
@@ -17,16 +19,18 @@ for (const width of [1280, 390]) {
     await expect(input).toHaveValue(first + "\n\n");
     await input.press("Enter");
     const log = page.getByRole("log");
+    // role="log" wraps the scrolling element, which is the inner .scroll box.
+    const scroller = log.locator(".scroll");
     await expect(page.locator("li").filter({ hasText: "第一段" })).toHaveCount(
       1,
     );
     await expect(log).not.toContainText("第二段");
-    await log.evaluate((el) => (el.scrollTop = 0));
+    await scroller.evaluate((el) => (el.scrollTop = 0));
     await expect(button("回到最新消息")).toBeVisible();
     await page.request.post("/api/release");
     await expect(log).toContainText("第二段");
     await expect(log.locator("pre code")).toHaveText("print(42)");
-    expect(await log.evaluate((el) => el.scrollTop)).toBeLessThan(20);
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBeLessThan(20);
     await page.reload();
     await expect(log.locator("li")).toHaveCount(61);
     await expect(log.locator("pre code")).toHaveText("print(42)");
