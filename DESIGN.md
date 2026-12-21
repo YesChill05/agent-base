@@ -55,7 +55,7 @@ flowchart LR
 - 配置使用安全 YAML 解析。只加载受信目录 `plugins/<name>/plugin.py` 中启用的插件。禁用项跳过导入。设置模型拒绝未知字段，错误信息指明插件和字段，隐藏输入值。
 - 完成名称、配置和工具冲突检查后再注册。中间件按原有顺序在前、YAML 顺序在后排列。隔离各 Agent 的可变工具注册表。时区和日志路径等配置不可出现在模型可传参数中。
 - 审计日志仅记录结果和耗时。消息、快照和工具结果可能包含敏感内容，限制数据库访问，禁止把原生快照、推理过程或凭据写入浏览器响应。
-- RAG 使用官方 KnowledgeBase、RAGMiddleware 与 QdrantStore。静态模式验证首轮模型输入，工具模式验证 search_knowledge 返回命中。接入示例见 [native_rag.py](examples/native_rag.py)。CLI 与网页可通过 `rag` 配置启用原生 RAG，并用最小入库命令 `agentbase ingest` 追加文档；未配置 `rag` 时不导入检索依赖、不连接向量服务，仍不做知识库管理平台与运行时热插拔。`rag` 配置的字段、向量供应商（仅 `openai`、`ollama`）与入库规则见 [README](README.md) 的检索章节。`rag` 段进入配置版本摘要，省略时序列化结果与旧版一致。
+- RAG 使用官方 KnowledgeBase、RAGMiddleware 与 QdrantStore。静态模式验证首轮模型输入，工具模式验证 search_knowledge 返回命中。接入示例见 [native_rag.py](examples/native_rag.py)。CLI 与网页可通过 `rag` 配置启用原生 RAG，并用最小入库命令 `agentbase ingest` 追加文档；未配置 `rag` 时不导入检索依赖、不连接向量服务，仍不做知识库管理平台与运行时热插拔。`rag` 配置的字段、向量供应商（仅 `openai`、`ollama`）与入库规则见 [README](README.md) 的检索章节。`rag` 段进入配置版本摘要，省略时序列化结果与旧版一致。网页按次开关默认关，API 显式 `use_rag` 覆盖配置默认，未传沿用配置；CLI 不带该参数，行为不变。开关不进入配置版本、会话快照与数据库。
 
 ## 3. 会话和数据库
 
@@ -84,11 +84,11 @@ flowchart LR
 
 | 方法与路径 | 输入或返回 |
 |---|---|
-| GET /api/agent | 当前助手名称 name |
+| GET /api/agent | 当前助手名称 name 与严格布尔 rag（`config.rag` 是否存在，即服务端是否具备检索能力） |
 | POST /api/sessions | 新会话 id |
 | GET /api/sessions | id、title、updated_at 组成的摘要数组 |
 | GET /api/sessions/{sid}/messages | 按 seq 升序的展示消息。包含 id、request_id、role、content 和 status |
-| POST /api/sessions/{sid}/reply | JSON 请求体包含 UUID request_id 与去除首尾空白后 1 至 64000 个字符的 text |
+| POST /api/sessions/{sid}/reply | JSON 请求体包含 UUID request_id、去除首尾空白后 1 至 64000 个字符的 text，以及可选严格布尔 use_rag（非布尔返回 422）。省略或 null 沿用配置（已配置 `rag` 即启用，未配置则关闭）；false 本轮不启用检索，即使已配置 `rag` 也不装配检索、不调用向量模型、不连接向量服务；true 本轮启用检索，若未配置 `rag` 则在建流前返回 HTTP 400 `{"detail": "未配置 RAG"}`，不写数据库、不进入 NDJSON 流。true 且已配置但缺环境变量或依赖时仍以流内 error 事件表达。同一会话不同轮次的开关可以不同 |
 | POST /api/sessions/{sid}/interrupt | 建议带查询参数 request_id，防止停止后续请求。返回 interrupted 布尔值 |
 
 回复使用 `application/x-ndjson`。每行一个 UTF-8 JSON 对象，允许零个或多个 delta，随后恰好一个终态。以下为同一轮成功响应。
@@ -116,7 +116,10 @@ flowchart LR
 | 消息 | 用户气泡靠右，助手内容左对齐。代码块内部横向滚动，长文本换行，历史与实时内容共用渲染器 |
 | 操作 | 输入框 Enter 发送，Shift+Enter 换行，中文组词期间回车不发送。生成时发送按钮切换为停止，失败或中断后显示重试 |
 | 滚动 | 距底部小于 48px 时跟随新内容。上翻后保持阅读位置，提供回到最新消息按钮 |
-| 无障碍 | 图标按钮使用中文可访问名称。键盘可打开、选择、发送、停止和关闭。抽屉关闭后焦点回到触发按钮 |
+| 知识库检索开关 | 仅当 `GET /api/agent` 返回 `rag: true` 时渲染，位于输入区底部工具栏、发送按钮左侧，右侧保留发送与停止按钮，文案“知识库检索”。关闭态为中性色，开启态使用主操作色 #116b61，文字 13px。初始、刷新页面、切换会话和新建对话后均为关，不写 localStorage、不入库、不跨页面保留。生成中允许切换，只影响下一次发送。桌面 1280 与手机 390 均不溢出、不遮挡发送按钮，辅助提示仍可见；一行放不下时工具栏整体换到提示下一行 |
+| 请求体规则 | `rag` 为 `true` 时，每次发送和重试都显式带 `use_rag`（开关关为 `false`，开为 `true`）；`rag` 为 `false` 或缺字段时不渲染开关，请求体省略 `use_rag`，不发送 `null`。同一轮的选择在发送时锁定，重试取当前选择和新的请求 ID |
+| 能力探测 | 页面加载时请求 `GET /api/agent`。未完成时禁止发送并提示“正在检查知识库检索能力…”。网络错误、超时（10 秒）、非 2xx 或响应无法解析时不渲染开关、禁止发送，提示“无法确认知识库检索能力”并提供“重试检查”按钮，失败不缓存为 `rag: false`，重试成功后按实际 `rag` 处理。离线预览返回纯名称时按无检索能力处理 |
+| 无障碍 | 图标按钮使用中文可访问名称。键盘可打开、选择、发送、停止和关闭。抽屉关闭后焦点回到触发按钮。开关为 `role="switch"`，带 `aria-checked` 与可访问名“知识库检索”，点击文字或按 Space、Enter 切换且不提交表单，`focus-visible` 可见，切换后焦点保持在开关上 |
 
 首版只支持文本输入。助手 Markdown 每次展示只使用一条解析路径，禁止执行原始 HTML。当前使用 shadcn/ui、AI Elements 与 Streamdown 渲染助手回复。切换组件时保留同一事件协议、滚动行为和历史渲染结果。
 

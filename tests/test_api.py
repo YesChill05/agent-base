@@ -19,9 +19,11 @@ class Memory:
     def __init__(self):
         self.rows = []
         self.fail = False
+        self.turns = 0
 
     @asynccontextmanager
     async def turn(self, sid, rid, text, version):
+        self.turns += 1
         async def finish(content, status):
             if self.fail:
                 raise psycopg.OperationalError("secret")
@@ -38,6 +40,38 @@ def client(app):
 
 
 class API(unittest.IsolatedAsyncioTestCase):
+    async def test_agent_capability(self):
+        async with client(create_app(Memory(), model=DeterministicModel())) as c:
+            r = await c.get("/api/agent")
+        self.assertEqual((r.status_code, r.json()), (200, {"name": "support", "rag": False}))
+        self.assertIs(r.json()["rag"], False)
+
+    async def test_use_rag_unconfigured(self):
+        store, model = Memory(), DeterministicModel()
+        async with client(create_app(store, model=model)) as c:
+            sid = uuid4()
+            r = await c.post(f"/api/sessions/{sid}/reply",
+                             json=dict(request_id=str(uuid4()), text="hi", use_rag=True))
+            self.assertEqual((r.status_code, r.json()), (400, {"detail": "未配置 RAG"}))
+            self.assertNotIn("application/x-ndjson", r.headers["content-type"])
+            self.assertEqual((store.rows, store.turns, model.inputs), ([], 0, []))
+            for extra in ({"use_rag": False}, {"use_rag": None}, {}):
+                r = await c.post(f"/api/sessions/{sid}/reply",
+                                 json=dict(request_id=str(uuid4()), text="hi", **extra))
+                self.assertEqual(r.status_code, 200, extra)
+                self.assertEqual([json.loads(line)["type"] for line in r.text.splitlines()],
+                                 ["delta", "delta", "done"])
+            self.assertEqual((len(store.rows), store.turns), (3, 3))
+
+    async def test_use_rag_must_be_boolean(self):
+        store, model = Memory(), DeterministicModel()
+        async with client(create_app(store, model=model)) as c:
+            for value in ("yes", 1, 0, {}, [], "true"):
+                r = await c.post(f"/api/sessions/{uuid4()}/reply",
+                                 json=dict(request_id=str(uuid4()), text="hi", use_rag=value))
+                self.assertEqual(r.status_code, 422, value)
+        self.assertEqual((store.rows, store.turns, model.inputs), ([], 0, []))
+
     async def test_commit(self):
         store = Memory()
         async with client(create_app(store, model=DeterministicModel())) as c:

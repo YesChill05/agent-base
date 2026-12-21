@@ -10,15 +10,19 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+from unittest.mock import AsyncMock
+from uuid import uuid4
 
 from agentscope.agent import Agent
 from agentscope.embedding import OllamaEmbeddingModel, OpenAIEmbeddingModel
 from agentscope.tool import FunctionTool
 
 from agentbase import rag
+from agentbase.api import create_app
 from agentbase.cli import ConfigurationError, assemble, main, user_message
 from agentbase.config import Config, load_config
 from tests.models import DeterministicModel
+from tests.test_api import Memory, client
 from tests.test_native import ping
 
 QDRANT = "http://127.0.0.1:16333"
@@ -342,6 +346,105 @@ class Assembly(Base):
         self.assertIsNotNone(await agent.toolkit.get_tool("search_knowledge"))
         static = await assemble(self.config({**OPENAI_RAG, "mode": "static"}), model=DeterministicModel())
         self.assertIsNone(await static.toolkit.get_tool("search_knowledge"))
+
+
+class PerRequest(Base):
+    """Per-request RAG switch: `use_rag` overrides the configured default (AB-12)."""
+
+    async def post(self, rag_config, **extra):
+        stub = AsyncMock(return_value={})
+        store, model = Memory(), DeterministicModel()
+        app = create_app(store, self.config(rag_config), model)
+        with mock.patch("agentbase.rag.agent_options", stub):
+            async with client(app) as c:
+                response = await c.post(f"/api/sessions/{uuid4()}/reply",
+                                        json=dict(request_id=str(uuid4()), text="hi", **extra))
+        return response, stub, store
+
+    def types(self, response):
+        return [json.loads(line)["type"] for line in response.text.splitlines()]
+
+    async def test_capability(self):
+        for rag_config, expected in ((None, False), (OPENAI_RAG, True)):
+            async with client(create_app(Memory(), self.config(rag_config), DeterministicModel())) as c:
+                response = await c.get("/api/agent")
+            self.assertEqual(response.json(), {"name": "support", "rag": expected})
+            self.assertIs(response.json()["rag"], expected)
+
+    async def test_false_skips_rag_even_when_configured(self):
+        response, stub, _ = await self.post(OPENAI_RAG, use_rag=False)
+        self.assertEqual((stub.await_count, self.types(response)[-1]), (0, "done"))
+
+    async def test_true_enables_rag(self):
+        response, stub, _ = await self.post(OPENAI_RAG, use_rag=True)
+        self.assertEqual((stub.await_count, self.types(response)[-1]), (1, "done"))
+        stub.assert_awaited_once_with(self.config(OPENAI_RAG).rag)
+
+    async def test_omitted_or_null_follows_configuration(self):
+        for extra in ({}, {"use_rag": None}):
+            with self.subTest(extra=extra):
+                response, stub, _ = await self.post(OPENAI_RAG, **extra)
+                self.assertEqual((stub.await_count, self.types(response)[-1]), (1, "done"))
+                response, stub, _ = await self.post(None, **extra)
+                self.assertEqual((stub.await_count, self.types(response)[-1]), (0, "done"))
+
+    async def test_true_without_configuration_is_rejected_before_stream(self):
+        response, stub, store = await self.post(None, use_rag=True)
+        self.assertEqual((response.status_code, response.json()), (400, {"detail": "未配置 RAG"}))
+        self.assertEqual((stub.await_count, store.rows, store.turns), (0, [], 0))
+
+    async def test_true_with_missing_environment_stays_in_stream(self):
+        del os.environ["QDRANT_URL"]
+        store, model = Memory(), DeterministicModel()
+        app = create_app(store, self.config(OPENAI_RAG), model)
+        async with client(app) as c:
+            response = await c.post(f"/api/sessions/{uuid4()}/reply",
+                                    json=dict(request_id=str(uuid4()), text="hi", use_rag=True))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.types(response), ["error"])
+        self.assertNotIn("QDRANT", response.text)
+        self.assertNotIn(SECRET, response.text)
+
+    async def test_assemble_dispatch(self):
+        configured, plain = self.config(OPENAI_RAG), self.config()
+        for config, use_rag, calls in ((configured, None, 1), (configured, True, 1), (configured, False, 0),
+                                       (plain, None, 0), (plain, False, 0)):
+            with self.subTest(rag=config.rag is not None, use_rag=use_rag):
+                stub = AsyncMock(return_value={})
+                with mock.patch("agentbase.rag.agent_options", stub):
+                    agent = await assemble(config, model=DeterministicModel(), use_rag=use_rag)
+                self.assertEqual(stub.await_count, calls)
+                self.assertIs(type(agent), Agent)
+
+    async def test_assemble_true_without_configuration(self):
+        stub = AsyncMock(return_value={})
+        with mock.patch("agentbase.rag.agent_options", stub):
+            with self.assertRaises(ConfigurationError) as caught:
+                await assemble(self.config(), model=DeterministicModel(), use_rag=True)
+        self.assertEqual((str(caught.exception), stub.await_count), ("未配置 RAG", 0))
+
+    def test_false_never_imports_rag(self):
+        # agentscope itself pulls in agentscope.embedding while building any Agent (also at baseline),
+        # so "zero embedding" is pinned as: the module set equals that of a config without rag.
+        code = (
+            "import asyncio, sys\n"
+            "from agentbase.cli import assemble\n"
+            "from agentbase.config import load_config\n"
+            "from tests.models import DeterministicModel\n"
+            "asyncio.run(assemble(load_config(sys.argv[1]), model=DeterministicModel(), use_rag=False))\n"
+            "names = ('agentbase.rag', 'agentscope.rag', 'qdrant_client')\n"
+            "print([n for n in names if n in sys.modules], sorted(sys.modules))\n"
+        )
+        env = {k: v for k, v in os.environ.items() if k != "QDRANT_URL"}
+        outputs = []
+        for rag_config in (OPENAI_RAG, None):
+            path = write_config(self.directory, rag_config, name=f"{rag_config is None}.yaml")
+            result = subprocess.run([sys.executable, "-c", code, str(path)],
+                                    env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            outputs.append(result.stdout.strip())
+        self.assertTrue(outputs[0].startswith("[] "), outputs[0][:80])
+        self.assertEqual(outputs[0], outputs[1])
 
 
 class Store:

@@ -412,10 +412,69 @@ svg {
 .dock [data-slot="input-group-addon"] {
   padding: 0;
   justify-content: space-between;
+  /* 窄屏放不下辅助文字 + 开关 + 发送时，工具栏整体换到下一行，不挤压、不遮挡 */
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+/* 输入组在发送按钮禁用时会整体降到 50% 透明度（shadcn has-disabled）。
+   有开关时保持满色，开启态的主操作色才清晰可辨；发送按钮自身仍按 .send:disabled 变淡。 */
+.dock [data-slot="input-group"]:has(.rag) {
+  opacity: 1;
 }
 .hint {
   font-size: 13px;
   color: var(--muted-foreground);
+  white-space: nowrap;
+  min-width: 0;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+/* 知识库检索开关：关为中性，开为主操作色（#116b61），13px 辅助字号。 */
+.rag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.rag label {
+  cursor: pointer;
+  user-select: none;
+}
+.rag:has([role="switch"][aria-checked="true"]) {
+  color: var(--primary);
+  font-weight: 600;
+}
+.rag [role="switch"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.dock > p.probe {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.dock > p.probe.failed {
+  color: var(--destructive);
+}
+.dock > p.probe svg {
+  width: 16px;
+  height: 16px;
+}
+.dock > p.probe button {
+  height: 28px;
+  gap: 6px;
+  padding: 0 8px;
+  font-size: 13px;
 }
 .send {
   width: 38px;
