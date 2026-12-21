@@ -14,7 +14,7 @@ from agentscope.model import (
     OpenAIResponseModel, VolcengineChatModel, XAIChatModel, ZhipuChatModel,
 )
 
-from .config import load_config
+from .config import ConfigurationError, load_config
 from .factory import create_agent_async
 
 PROVIDERS = {
@@ -46,10 +46,6 @@ KEY_ENVS = {
 }
 NO_BASE_URL = {"gemini", "xai", "ollama"}
 RESERVED_CLIENT_KWARGS = ("api_key", "base_url", "host", "organization")
-
-
-class ConfigurationError(ValueError):
-    pass
 
 
 def user_message(text):
@@ -97,8 +93,12 @@ async def assemble(config, state=None, model=None):
                              client_kwargs=settings.client_kwargs)
         except Exception:
             raise ConfigurationError("模型客户端初始化失败，请检查 model 配置") from None
+    options = {}
+    if config.rag is not None:
+        from . import rag
+        options = await rag.agent_options(config.rag)
     return await create_agent_async(**config.agent.model_dump(), model=model,
-                                    state=state, plugins=config.plugins)
+                                    state=state, plugins=config.plugins, **options)
 
 
 async def chat(path):
@@ -115,14 +115,30 @@ async def chat(path):
             print(f"{agent.name} › {reply.get_text_content()}")
 
 
+async def ingest(path, inputs):
+    config = load_config(path)
+    if config.rag is None:
+        raise ConfigurationError("缺少 rag 配置，请先在配置文件中添加 rag 段")
+    from . import rag
+    files, chunks = await rag.ingest(config.rag, inputs)
+    print(f"files={files} chunks={chunks} collection={config.rag.collection}")
+
+
 def main():
     parser = argparse.ArgumentParser(prog="agentbase")
     parser.add_argument("--config", default="configs/agent.yaml")
+    commands = parser.add_subparsers(dest="command")
+    command = commands.add_parser("ingest", help="把 .md/.txt 文档写入 rag 配置指定的知识库集合")
+    command.add_argument("paths", nargs="+", metavar="PATH", help="文件或目录（目录递归收集 .md/.txt）")
+    command.add_argument("--config", default=argparse.SUPPRESS)
+    args = parser.parse_args()
+    ingesting = args.command == "ingest"
     try:
-        asyncio.run(chat(parser.parse_args().config))
+        asyncio.run(ingest(args.config, args.paths) if ingesting else chat(args.config))
     except ConfigurationError as exc:
         parser.exit(2, f"{exc}\n")
     except KeyboardInterrupt:
         return
     except Exception:
-        parser.exit(1, "启动或对话失败，请检查配置、网络与模型凭据。\n")
+        parser.exit(1, "入库失败，请检查配置、路径、向量服务与向量模型。\n" if ingesting
+                    else "启动或对话失败，请检查配置、网络与模型凭据。\n")

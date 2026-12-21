@@ -55,7 +55,7 @@ flowchart LR
 - 配置使用安全 YAML 解析。只加载受信目录 `plugins/<name>/plugin.py` 中启用的插件。禁用项跳过导入。设置模型拒绝未知字段，错误信息指明插件和字段，隐藏输入值。
 - 完成名称、配置和工具冲突检查后再注册。中间件按原有顺序在前、YAML 顺序在后排列。隔离各 Agent 的可变工具注册表。时区和日志路径等配置不可出现在模型可传参数中。
 - 审计日志仅记录结果和耗时。消息、快照和工具结果可能包含敏感内容，限制数据库访问，禁止把原生快照、推理过程或凭据写入浏览器响应。
-- RAG 使用官方 KnowledgeBase、RAGMiddleware 与 QdrantStore。静态模式验证首轮模型输入，工具模式验证 search_knowledge 返回命中。接入示例见 [native_rag.py](examples/native_rag.py)。
+- RAG 使用官方 KnowledgeBase、RAGMiddleware 与 QdrantStore。静态模式验证首轮模型输入，工具模式验证 search_knowledge 返回命中。接入示例见 [native_rag.py](examples/native_rag.py)。CLI 与网页可通过 `rag` 配置启用原生 RAG，并用最小入库命令 `agentbase ingest` 追加文档；未配置 `rag` 时不导入检索依赖、不连接向量服务，仍不做知识库管理平台与运行时热插拔。`rag` 配置的字段、向量供应商（仅 `openai`、`ollama`）与入库规则见 [README](README.md) 的检索章节。`rag` 段进入配置版本摘要，省略时序列化结果与旧版一致。
 
 ## 3. 会话和数据库
 

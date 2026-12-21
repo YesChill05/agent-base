@@ -18,3 +18,14 @@ plugins:
   - name: local_time
     settings:
       timezone: Asia/Shanghai
+# 可选：原生 RAG。省略即关闭，不连接 Qdrant。取消注释前请先阅读 README.md 的“SDK 与可选检索”。
+# 地址取自环境变量 url_env（默认 QDRANT_URL）。修改后需重启并新建会话。
+# rag:
+#   collection: manual
+#   mode: agentic  # 或 static
+#   embedding:
+#     provider: openai  # 密钥取自 api_key_env，省略时为 OPENAI_API_KEY
+#     name: text-embedding-3-small
+#     dimensions: 1536
+# 使用本机 Ollama 时，embedding 改为：
+#   embedding: {provider: ollama, name: nomic-embed-text, dimensions: 768}

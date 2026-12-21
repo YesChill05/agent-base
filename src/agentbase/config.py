@@ -1,8 +1,12 @@
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+
+class ConfigurationError(ValueError):
+    pass
 
 
 class Settings(BaseModel):
@@ -45,10 +49,29 @@ class PluginConfig(Settings):
     settings: dict[str, Any] = Field(default_factory=dict)
 
 
+class EmbeddingConfig(Settings):
+    provider: Literal["openai", "ollama"]
+    name: str = Field(min_length=1)
+    dimensions: int = Field(gt=0)
+    api_key_env: str | None = Field(default=None, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+    base_url: str | None = None
+    host: str | None = None
+
+
+class RagConfig(Settings):
+    collection: str = Field(min_length=1)
+    mode: Literal["agentic", "static"] = "agentic"
+    url_env: str = Field(default="QDRANT_URL", pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
+    embedding: EmbeddingConfig
+
+
 class Config(Settings):
     agent: AgentConfig
     model: ModelConfig = Field(default_factory=ModelConfig)
     plugins: list[PluginConfig] = Field(default_factory=list)
+    # Omitted from the serialized config when unset, so the version of
+    # configurations without RAG stays unchanged.
+    rag: RagConfig | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 def load_config(path: str | Path) -> Config:
