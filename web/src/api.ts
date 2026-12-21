@@ -86,10 +86,32 @@ export async function* decode(
     await reader.cancel();
   }
 }
-export async function* reply(id: string, request_id: string, text: string) {
-  const r = await request("/" + id + "/reply", { request_id, text });
+export async function* reply(
+  id: string,
+  request_id: string,
+  text: string,
+  use_rag?: boolean,
+) {
+  const r = await request("/" + id + "/reply", {
+    request_id,
+    text,
+    ...(typeof use_rag === "boolean" ? { use_rag } : {}),
+  });
   if (!r.body) throw Error("没有响应");
   yield* decode(r.body);
 }
-export const agentName = async (): Promise<string> =>
-  (await (await fetch("/api/agent")).json()).name;
+export type Agent = { name: string; rag: boolean };
+// Reads the agent name and whether the server has a RAG configuration. Any
+// failure (network error, timeout, non-2xx, unparsable body) rejects so the
+// caller never mistakes a failed probe for `rag: false`. A missing or
+// non-boolean `rag` in a valid response means "no capability".
+export async function agentName(): Promise<Agent> {
+  const response = await fetch("/api/agent", {
+    cache: "no-store",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw Error("服务暂不可用");
+  const body = await response.json();
+  if (typeof body?.name !== "string") throw Error("无效响应");
+  return { name: body.name, rag: body.rag === true };
+}

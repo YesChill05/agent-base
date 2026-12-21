@@ -35,6 +35,7 @@ import { HistorySheet } from "./components/history-sheet";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { ScrollArea } from "./components/ui/scroll-area";
+import { Switch } from "./components/ui/switch";
 import {
   Tooltip,
   TooltipContent,
@@ -84,10 +85,20 @@ export default function Chat() {
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
   const [agent, setAgent] = useState("AgentScope");
+  // Capability probe of GET /api/agent. A failed probe is never cached as
+  // `rag: false`: it blocks sending until a retry succeeds.
+  const [probe, setProbe] = useState<"checking" | "ready" | "failed">(
+    "checking",
+  );
+  const [ragReady, setRagReady] = useState(false);
+  // Per-turn "知识库检索" switch: memory only, off after refresh, session
+  // switch and new conversation.
+  const [useRag, setUseRag] = useState(false);
   const [online, setOnline] = useState(false);
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(false);
   const selection = useRef(0);
+  const probing = useRef(0);
   const composing = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const busy = useRef(new Set<string>());
@@ -101,9 +112,10 @@ export default function Chat() {
   const pending =
     messages.at(-1)?.status === "pending" ? messages.at(-1) : undefined;
 
-  async function select(id: string) {
+  async function select(id: string, refresh = false) {
     const ticket = ++selection.current;
     setActive(id);
+    if (!refresh) setUseRag(false);
     resetDraft();
     setNotice("");
     if (id) localStorage.setItem("agent-session", id);
@@ -123,14 +135,27 @@ export default function Chat() {
       if (ticket === selection.current) setLoading(false);
     }
   }
-  useEffect(() => {
-    let live = true;
+  function check() {
+    const ticket = ++probing.current;
+    setProbe("checking");
     api
       .agentName()
-      .then((name) => {
-        if (live) setAgent(name);
+      .then((info) => {
+        if (ticket !== probing.current) return;
+        // The offline preview build answers with a plain name: no capability.
+        const known =
+          typeof info === "string" ? { name: info, rag: false } : info;
+        setAgent(known.name);
+        setRagReady(known.rag === true);
+        setProbe("ready");
       })
-      .catch(() => {});
+      .catch(() => {
+        if (ticket === probing.current) setProbe("failed");
+      });
+  }
+  useEffect(() => {
+    let live = true;
+    check();
     api
       .sessions()
       .then((rows) => {
@@ -146,12 +171,22 @@ export default function Chat() {
       });
     return () => {
       live = false;
+      probing.current++;
     };
   }, []);
   async function send(raw: string) {
     const text = raw.trim();
-    if (!text || pending || creating || loading || busy.current.has(active))
+    if (
+      probe !== "ready" ||
+      !text ||
+      pending ||
+      creating ||
+      loading ||
+      busy.current.has(active)
+    )
       return;
+    // Lock this turn's choice before any await (session creation below).
+    const use_rag = ragReady ? useRag : undefined;
     setNotice("");
     let id = active;
     if (!id) {
@@ -212,7 +247,7 @@ export default function Chat() {
       }));
     }
     try {
-      for await (const event of api.reply(id, rid, text)) {
+      for await (const event of api.reply(id, rid, text, use_rag)) {
         switch (event.type) {
           case "delta":
             update((m) => ({ ...m, content: m.content + event.text }));
@@ -238,7 +273,7 @@ export default function Chat() {
     if (!pending) return;
     try {
       const result = await api.interrupt(active, pending.request_id);
-      if (!result.interrupted) await select(active);
+      if (!result.interrupted) await select(active, true);
       else if (!busy.current.has(active)) {
         const id = active;
         const rid = pending.request_id;
@@ -323,6 +358,7 @@ export default function Chat() {
     );
   }
   const blocked =
+    probe !== "ready" ||
     !draft.trim() ||
     !!pending ||
     creating ||
@@ -354,6 +390,7 @@ export default function Chat() {
                   variant="outline"
                   className="suggest"
                   onClick={() => void send("现在是几点？")}
+                  disabled={probe !== "ready"}
                 >
                   <Clock3 />
                   现在是几点？
@@ -403,7 +440,7 @@ export default function Chat() {
                             onClick={() =>
                               void send(messages[i - 1]?.content || "")
                             }
-                            disabled={!!pending}
+                            disabled={!!pending || probe !== "ready"}
                           >
                             <RefreshCw />
                             重试
@@ -423,6 +460,21 @@ export default function Chat() {
         </Conversation>
         <div className="dock">
           {notice && <p role="alert">{notice}</p>}
+          {probe === "checking" && (
+            <p className="probe" role="status">
+              <LoaderCircle className="spin" />
+              正在检查知识库检索能力…
+            </p>
+          )}
+          {probe === "failed" && (
+            <p className="probe failed" role="alert">
+              无法确认知识库检索能力，暂不能发送。
+              <Button variant="ghost" onClick={check}>
+                <RefreshCw />
+                重试检查
+              </Button>
+            </p>
+          )}
           <PromptInput maxFiles={0} onSubmit={({ text }) => void send(text)}>
             <PromptInputBody>
               <PromptInputTextarea
@@ -448,26 +500,51 @@ export default function Chat() {
             </PromptInputBody>
             <PromptInputFooter>
               <small className="hint">Enter 发送 · Shift + Enter 换行</small>
-              <TooltipProvider delayDuration={450}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <PromptInputSubmit
-                      className="send"
-                      status={pending ? "streaming" : "ready"}
-                      onStop={() => void stop()}
-                      aria-label={pending ? "停止回复" : "发送"}
-                      disabled={
-                        !pending && (creating || loading || !draft.trim())
-                      }
-                    >
-                      {pending ? <Square /> : <Send />}
-                    </PromptInputSubmit>
-                  </TooltipTrigger>
-                  <TooltipContent sideOffset={6}>
-                    {pending ? "停止回复" : "发送"}
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
+              <div className="tools">
+                {probe === "ready" && ragReady && (
+                  /* Radix Switch dispatches a click on its hidden checkbox after every
+                    toggle, and the footer (InputGroupAddon) answers any non-button
+                    click by focusing the group's first <input>: the hidden one.
+                    Stop clicks here so focus stays on the switch. */
+                  <div className="rag" onClick={(e) => e.stopPropagation()}>
+                    {/* PromptInput resets its <form> after each send and Radix Switch
+                        resets its state with the form it sits in. Pointing `form`
+                        at no form keeps the choice across sends (it is a UI
+                        state, not a form field). */}
+                    <Switch
+                      id="rag-switch"
+                      form="rag-switch-no-form"
+                      checked={useRag}
+                      onCheckedChange={setUseRag}
+                    />
+                    <label htmlFor="rag-switch">知识库检索</label>
+                  </div>
+                )}
+                <TooltipProvider delayDuration={450}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <PromptInputSubmit
+                        className="send"
+                        status={pending ? "streaming" : "ready"}
+                        onStop={() => void stop()}
+                        aria-label={pending ? "停止回复" : "发送"}
+                        disabled={
+                          !pending &&
+                          (probe !== "ready" ||
+                            creating ||
+                            loading ||
+                            !draft.trim())
+                        }
+                      >
+                        {pending ? <Square /> : <Send />}
+                      </PromptInputSubmit>
+                    </TooltipTrigger>
+                    <TooltipContent sideOffset={6}>
+                      {pending ? "停止回复" : "发送"}
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
             </PromptInputFooter>
           </PromptInput>
         </div>

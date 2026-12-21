@@ -7,6 +7,8 @@ for (const width of [1280, 390]) {
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
     await expect(page.getByText("support · 已连接")).toBeVisible();
+    // 默认配置没有 rag：不渲染知识库检索开关。
+    await expect(page.getByRole("switch")).toHaveCount(0);
     // DESIGN §5: auxiliary text is 13px at every viewport.
     await expect(page.locator(".hint")).toHaveCSS("font-size", "13px");
     const first = "第一问" + width;
